@@ -16,7 +16,7 @@ Not published to npm yet. Until it is, install from Git (npm builds it on instal
 npm install github:ShatteredSovereign/sovereign-llm-stream-parsers
 ```
 
-Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.13; see [CONTRIBUTING.md](CONTRIBUTING.md). The parsers use only `TextDecoder` and `Uint8Array`, so other runtimes that have them may work, but only Node is tested. ESM only.
+Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.22.2 or newer (or 24.15+ on Node 24); see [CONTRIBUTING.md](CONTRIBUTING.md). The parsers use only `TextDecoder` and `Uint8Array`, so other runtimes that have them may work, but only Node is tested. ESM only.
 
 ## How the parsers work
 
