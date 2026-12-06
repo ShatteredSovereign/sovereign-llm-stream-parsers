@@ -16,7 +16,7 @@ Not published to npm yet. Until it is, install from Git (npm builds it on instal
 npm install github:ShatteredSovereign/sovereign-llm-stream-parsers
 ```
 
-Requires Node 18 or newer (or any runtime with `fetch`, `TextDecoder` and `Uint8Array`). ESM only.
+Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life, and the test tooling needs 22.12). The parsers use only `TextDecoder` and `Uint8Array`, so other runtimes that have them may work, but only Node is tested. ESM only.
 
 ## How the parsers work
 
@@ -223,7 +223,7 @@ npm install
 npm run verify   # typecheck, lint, tests with coverage, build
 ```
 
-Individual steps: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage`, `npm run build`. CI runs them on Node 18, 20 and 22, on Linux, macOS and Windows. See [CONTRIBUTING.md](CONTRIBUTING.md) for the module layout and standards.
+Individual steps: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage`, `npm run build`. CI runs them on Node 22 and 24, on Linux, macOS and Windows. See [CONTRIBUTING.md](CONTRIBUTING.md) for the module layout and standards.
 
 ### Fresh-install smoke test
 

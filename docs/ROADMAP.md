@@ -27,7 +27,7 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 - Untrusted numbers: token counts are clamped to whole numbers from 0 to `Number.MAX_SAFE_INTEGER`; an invalid tool-call `index` is skipped with the reason `"invalid-tool-call-index"`.
 - OpenAI mid-stream errors surface as an `error` event, and `finish_reason` surfaces as a `finish` event. Adding these members to the event union is a behaviour change for exhaustive `switch` statements, and the README says so.
 - A fresh-install smoke test packs the package, installs it into an empty project, and streams realistic OpenAI and Anthropic transcripts through it, over HTTP and at every chunk boundary.
-- CI runs typecheck, lint, tests with a 100% coverage threshold, build and smoke on Ubuntu, macOS and Windows with Node 18, 20 and 22.
+- CI runs typecheck, lint, tests with a 100% coverage threshold, build and smoke on Ubuntu, macOS and Windows with Node 22 and 24.
 
 ## Known gaps
 
@@ -49,7 +49,7 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 - **OpenAI Responses API**, `reasoning_content` / refusal fields, and Gemini. Look at llm-sse before inventing a third event union.
 - **Opt-in join of multi-line SSE `data:` fields.** Default off, so current behaviour stays stable.
 - **Recorded live-API fixtures.**
-- **A smaller CI matrix** (for example Node 18/20/22 on Ubuntu, plus one Node version on macOS and Windows) if nine jobs per push becomes a burden.
+- **A smaller CI matrix** (for example Node 22/24 on Ubuntu, plus one Node version on macOS and Windows) if nine jobs per push becomes a burden.
 - **Version bump, tag, release and npm publish**, when a release is decided.
 
 ## Suggested order
