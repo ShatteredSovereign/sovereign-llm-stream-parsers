@@ -7,7 +7,7 @@ npm install
 npm run verify
 ```
 
-`verify` runs typecheck, lint (zero warnings allowed), tests with a coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus `npm run smoke`, on Node 18, 20 and 22 on Linux, macOS and Windows.
+`verify` runs typecheck, lint (zero warnings allowed), tests with a coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus `npm run smoke`, on Node 22 and 24 on Linux, macOS and Windows.
 
 ## Module layout
 
@@ -41,3 +41,7 @@ Tests live in `test/`, one file per concern. They use no mocks: every module is 
 2. Re-export the public names from `src/index.ts`.
 3. Add `test/<provider>.test.ts`, covering split chunks, malformed lines (with `onSkippedLine`) and flush.
 4. Document it in the README API section and in `CHANGELOG.md`.
+
+## Test-runner versions
+
+vitest 5 needs Node 22.12 or later and takes `vite` as a peer dependency. `vite` is listed as a direct development dependency at `^6.4.6`, the version this suite is tested with; moving to Vite 7 or 8 is a separate change to make and test on its own.
