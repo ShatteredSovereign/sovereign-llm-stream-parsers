@@ -1,0 +1,63 @@
+# Roadmap
+
+A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.1.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
+
+## Architecture
+
+A small, zero-runtime-dependency TypeScript package that turns raw SSE bytes into typed events. Pure functions, no I/O. One `TextDecoder` per stream; leftover text (`buf` / `newBuf`) is passed in and out of every call; `flush*` runs once at the end so a last line without a newline is not lost. Non-`data:` lines are ignored. Bad `data:` JSON is skipped and, if the caller passes `onSkippedLine`, reported.
+
+| File | Responsibility |
+| --- | --- |
+| `src/index.ts` | Public façade. Re-exports only. |
+| `src/types.ts` | Shared contract: `StreamDecoder`, `ParseResult`, `ParseOptions`, `SkippedLine`. |
+| `src/framing.ts` | Internal. Turns decoded text into complete lines, keeps leftover buffering linear, and enforces `maxLineLength` (default 8 MiB), including discard-to-newline so a dropped tail cannot be parsed as a forged `data:` line. |
+| `src/lines.ts` | Internal `data:` payload and JSON-object helpers. |
+| `src/numbers.ts` | Internal. Reads server-controlled numbers safely (token counts, tool-call indexes). |
+| `src/openai.ts` | OpenAI-compatible events and parse/flush: `text`, `tool_call`, `usage`, `finish`, `error`, `done`. |
+| `src/anthropic.ts` | Anthropic events; the shape check is an object with a string `type`, then a type assertion. |
+| `src/toolCalls.ts` | `accumulateToolCallDelta` for OpenAI-style fragments, keyed by `index`. |
+
+Callers thread `buf` and `decoder` through every call. That contract is easy to get wrong; a stateful helper could hide it without removing the pure functions.
+
+## What is covered
+
+- Chunk independence: results do not depend on where the stream is split. Tests cover every chunk boundary of realistic transcripts.
+- Linear buffering: a 2 MiB line arriving in 64-byte chunks parses in tens of milliseconds, and a test guards the time budget.
+- Bounded memory: lines over `maxLineLength` are skipped with the reason `"line-too-long"`, and the tail is discarded up to the next newline.
+- Untrusted numbers: token counts are clamped to whole numbers from 0 to `Number.MAX_SAFE_INTEGER`; an invalid tool-call `index` is skipped with the reason `"invalid-tool-call-index"`.
+- OpenAI mid-stream errors surface as an `error` event, and `finish_reason` surfaces as a `finish` event. Adding these members to the event union is a behaviour change for exhaustive `switch` statements, and the README says so.
+- A fresh-install smoke test packs the package, installs it into an empty project, and streams realistic OpenAI and Anthropic transcripts through it, over HTTP and at every chunk boundary.
+- CI runs typecheck, lint, tests with a 100% coverage threshold, build and smoke on Ubuntu, macOS and Windows with Node 18, 20 and 22.
+
+## Known gaps
+
+- The Anthropic parser has no equivalent of the OpenAI `error` and `finish` events. Anthropic's wire format already carries richer `type` values, but this package does not yet turn a mid-stream error or a stop reason into a first-class event.
+- Callers still have to thread `buf` and `decoder` themselves.
+- Very long lines still pay some string-concatenation overhead, though buffering is linear and bounded by `maxLineLength`. That is accepted for now.
+- Extra OpenAI choices (`n > 1`) are dropped silently (documented: choice 0 only).
+- A tool-call delta with a missing `index` is read as index 0 and can overwrite a real index-0 call.
+- Tests use hand-written fixtures, not recorded live streams.
+
+## Deferred
+
+- **Anthropic error and finish events**, with the same skip-or-event discipline as the OpenAI side.
+- **A stateful helper** (`createOpenAiParser()` / `createAnthropicParser()` with `push`/`flush`), and optionally a `TransformStream`, that hides `buf` and `decoder`. The pure functions stay.
+- **`accumulateAnthropicToolUse`**, concatenating `partial_json` by block index. The README already tells people to do this by hand.
+- **Tighten the missing-`index` fallback** so a typeless tool-call delta cannot overwrite a real index-0 call.
+- **Report or demultiplex `n > 1` choices**, at least through a skip hook, instead of silent data loss.
+- **Optional stop-at-`[DONE]`**, with a skip reason for trailing events. The official OpenAI SDK stops; this parser does not.
+- **OpenAI Responses API**, `reasoning_content` / refusal fields, and Gemini. Look at llm-sse before inventing a third event union.
+- **Opt-in join of multi-line SSE `data:` fields.** Default off, so current behaviour stays stable.
+- **Recorded live-API fixtures.**
+- **A smaller CI matrix** (for example Node 18/20/22 on Ubuntu, plus one Node version on macOS and Windows) if nine jobs per push becomes a burden.
+- **Version bump, tag, release and npm publish**, when a release is decided.
+
+## Suggested order
+
+1. Anthropic mid-stream error and stop/finish surfacing, with tests for malformed payloads and chunk independence.
+2. The stateful parse helper, so a typical `fetch` loop no longer holds `buf` and a decoder by hand.
+3. `accumulateAnthropicToolUse`, and the missing-`index` overwrite gap.
+4. Decide whether choices past the first, and lines after `[DONE]`, should be skipped visibly.
+5. Only then consider Responses / reasoning / Gemini, and a release.
+
+Each item should be its own branch and pull request, with tests for the worthwhile cases and honest docs.

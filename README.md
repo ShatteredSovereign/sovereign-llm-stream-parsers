@@ -1,0 +1,245 @@
+# sovereign-llm-stream-parsers
+
+Small, dependency-free parsers for the Server-Sent Events (SSE) streams that LLM APIs return. They turn raw response bytes into typed events, and they include a helper that rebuilds streamed tool calls.
+
+- OpenAI-compatible chat completion streams (text, tool calls, finish reason, usage, errors, `[DONE]`)
+- Anthropic Messages API streams (typed events)
+- A tool-call accumulator for OpenAI-style deltas
+
+The parsers are pure functions. They do no I/O and make no network requests, so you bring your own HTTP client. There are no runtime dependencies.
+
+## Install
+
+Not published to npm yet. Until it is, install from Git (npm builds it on install) or copy the `src/` folder into your project:
+
+```sh
+npm install github:ShatteredSovereign/sovereign-llm-stream-parsers
+```
+
+Requires Node 18 or newer (or any runtime with `fetch`, `TextDecoder` and `Uint8Array`). ESM only.
+
+## How the parsers work
+
+Each call takes the next chunk of bytes and the leftover text from the previous call. It returns the events found and the new leftover text:
+
+```ts
+const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
+```
+
+- Create one `TextDecoder` per stream and pass the same instance to every call, so multi-byte characters split across chunks decode correctly.
+- Pass `newBuf` back in on the next call. Start with `""`.
+- Lines that are not `data:` lines (comments, `event:` lines, blanks) are ignored. That is normal SSE framing.
+- A `data:` line whose JSON is invalid, is not an object, or (Anthropic) has no string `type` is skipped. Pass `onSkippedLine` to see each one (see "Skipped lines").
+
+## OpenAI-compatible streams
+
+```ts
+import { flushOpenAiSse, parseOpenAiSseChunk } from "sovereign-llm-stream-parsers";
+
+const res = await fetch("https://api.openai.com/v1/chat/completions", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+  },
+  body: JSON.stringify({
+    model: "gpt-4o-mini",
+    stream: true,
+    stream_options: { include_usage: true },
+    messages: [{ role: "user", content: "Say hello." }],
+  }),
+});
+
+const decoder = new TextDecoder();
+let buf = "";
+for await (const chunk of res.body!) {
+  const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
+  buf = newBuf;
+  for (const evt of events) {
+    if (evt.type === "text") process.stdout.write(evt.content);
+    if (evt.type === "usage") console.log(evt.promptTokens, evt.completionTokens);
+    if (evt.type === "done") console.log("\n[done]");
+  }
+}
+// After the last chunk: parse anything still buffered (see "Ending a stream").
+for (const evt of flushOpenAiSse(buf, decoder)) {
+  if (evt.type === "text") process.stdout.write(evt.content);
+}
+```
+
+Events (`SseEvent`):
+
+| `type` | Fields |
+| --- | --- |
+| `text` | `content` |
+| `tool_call` | `index`, `id?`, `functionName?`, `argumentsFragment?` |
+| `finish` | `reason` |
+| `usage` | `promptTokens`, `completionTokens`, `cachedTokens?`, `cacheWriteTokens?` |
+| `done` | none |
+| `error` | `message?`, `errorType?`, `code?` |
+
+Numbers from the stream are treated as untrusted. Token counts are whole numbers from 0 to `Number.MAX_SAFE_INTEGER`: negatives become 0, fractions round down, and a value that is not a finite number (such as `1e309`) is read as 0 (or left out, for the optional cache counts). A `tool_calls` entry whose `index` is a number but not a non-negative whole number is skipped and reported through `onSkippedLine` with the reason `"invalid-tool-call-index"`; the other entries of that line still parse. A missing or non-numeric `index` is still read as 0.
+
+Any server that speaks the same wire format should work (many gateways and local servers do). `cachedTokens` and `cacheWriteTokens` come from `usage.prompt_tokens_details.cached_tokens` and `.cache_write_tokens` when the server sends them.
+
+## Ending a stream
+
+The parsers only emit an event once its line is complete (terminated by `\n`). When the stream ends, call the matching flush function once with the final `buf` and the same decoder. It flushes the decoder and parses what is left, so a last `data:` line without a trailing newline is not lost:
+
+```ts
+const rest = flushOpenAiSse(buf, decoder); // or flushAnthropicSse
+```
+
+Flush returns an empty array when the stream ended cleanly. Do not reuse `buf` or the decoder after flushing.
+
+## Why the model stopped
+
+The `finish_reason` of `choices[0]` becomes a `finish` event with the reason as the server sent it: `"stop"`, `"length"`, `"tool_calls"`, `"content_filter"` or `"function_call"` for OpenAI, and whatever else a compatible server uses. A `null` or empty reason produces no event. Check it before you trust the output: `"length"` means the answer was cut off (tool call `arguments` may be incomplete JSON), and `"content_filter"` means content was withheld. A `finish` event is not the end of the stream; a usage chunk and `[DONE]` usually follow.
+
+Within one chunk, events are always ordered: text and tool calls, then `finish`, then `usage`, then `error`.
+
+## Errors in the stream
+
+Some OpenAI-compatible servers report a failure after the HTTP status was already 200, as `data: {"error": {...}}`. The parser turns that into an `error` event and keeps going; it never throws. `message`, `errorType` (the provider's `type`) and `code` are included when the server sent them:
+
+```ts
+if (evt.type === "error") throw new Error(evt.message ?? "the stream reported an error");
+```
+
+An `error` that is a non-empty string or an object counts, even an empty object; `null`, `false` and `""` do not, because some servers send `"error": null` on every chunk. Check the HTTP status before reading the stream, and treat a stream that ends without a `done` event as incomplete. Named SSE events (`event: error`) are not read, because `event:` lines are ignored.
+
+## Skipped lines
+
+Malformed `data:` lines are not fatal, but they are not silent either. Pass an `onSkippedLine` callback to every parse and flush function to log or count them:
+
+```ts
+parseOpenAiSseChunk(chunk, buf, decoder, {
+  onSkippedLine: ({ line, reason }) => console.warn(`skipped (${reason}): ${line}`),
+});
+```
+
+`reason` is `"invalid-json"`, `"not-an-object"`, `"missing-type"` (Anthropic only), `"invalid-tool-call-index"` (OpenAI only, for one entry of a line) or `"line-too-long"` (see "Line length limit"). Blank lines, comments, `event:` lines and `[DONE]` are not reported. An exception thrown by the callback propagates to the caller.
+
+## Line length limit
+
+A server that never sends a newline would otherwise make `newBuf` grow without bound. Every parse and flush function therefore accepts `maxLineLength` (in characters, default 8 MiB, `Infinity` to turn it off):
+
+```ts
+const options = { maxLineLength: 1_000_000, onSkippedLine: ({ reason }) => console.warn(reason) };
+parseOpenAiSseChunk(chunk, buf, decoder, options);
+```
+
+A longer line is dropped without being parsed and reported once with the reason `"line-too-long"`, whichever way the stream is cut into chunks. Its `line` is only the first 200 characters. While such a line is still arriving, `newBuf` holds at most `maxLineLength + 1` characters, and everything up to the next newline is discarded, so the tail of a dropped line is never parsed as if it were a line of its own. Pass the same value to every call on a stream, flush included. A value below 1 or not a number throws a `RangeError`.
+
+## Tool calls
+
+OpenAI-style streams deliver a tool call in pieces: the id and name first, then fragments of a JSON arguments string. `accumulateToolCallDelta` folds those pieces together, keyed by `index`, so parallel calls stay separate:
+
+```ts
+import {
+  accumulateToolCallDelta,
+  parseOpenAiSseChunk,
+  type AccumulatedToolCall,
+} from "sovereign-llm-stream-parsers";
+
+const calls = new Map<number, AccumulatedToolCall>();
+// ...inside the read loop above:
+for (const evt of events) {
+  if (evt.type === "tool_call") accumulateToolCallDelta(calls, evt);
+}
+
+// After the stream ends:
+for (const call of calls.values()) {
+  const args = JSON.parse(call.arguments); // raw JSON string; parse it yourself
+  console.log(call.id, call.name, args);
+}
+```
+
+`arguments` is the concatenated raw string and is never parsed for you. Models can emit invalid JSON, so wrap `JSON.parse` in a `try`/`catch`.
+
+## Anthropic streams
+
+```ts
+import { flushAnthropicSse, parseAnthropicSseChunk } from "sovereign-llm-stream-parsers";
+
+const res = await fetch("https://api.anthropic.com/v1/messages", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "x-api-key": process.env.ANTHROPIC_API_KEY!,
+    "anthropic-version": "2023-06-01",
+  },
+  body: JSON.stringify({
+    model: "claude-sonnet-4-20250514", // use any current model id
+    max_tokens: 256,
+    stream: true,
+    messages: [{ role: "user", content: "Say hello." }],
+  }),
+});
+
+const decoder = new TextDecoder();
+let buf = "";
+for await (const chunk of res.body!) {
+  const { events, newBuf } = parseAnthropicSseChunk(chunk, buf, decoder);
+  buf = newBuf;
+  for (const evt of events) {
+    if (evt.type === "content_block_delta" && evt.delta.type === "text_delta") {
+      process.stdout.write(evt.delta.text);
+    }
+  }
+}
+const tail = flushAnthropicSse(buf, decoder); // events left in the buffer, if any
+```
+
+Events are the JSON objects from the stream, typed as `AnthropicSseEvent`: `message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop` and `error`. The parser checks only that the JSON is an object with a string `type`. It does not validate the rest of the shape, and event types it does not list are passed through at runtime.
+
+Anthropic tool use arrives as a `content_block_start` with `content_block.type === "tool_use"` followed by `input_json_delta` events. `accumulateToolCallDelta` is for OpenAI-style deltas only, so for Anthropic, concatenate `delta.partial_json` per block `index` yourself. `test/stream-edge-cases.test.ts` has a worked example.
+
+## API
+
+- `parseOpenAiSseChunk(chunk, buf, decoder, options?)` returns `{ events: SseEvent[], newBuf }`
+- `flushOpenAiSse(buf, decoder, options?)` returns `SseEvent[]`
+- `parseAnthropicSseChunk(chunk, buf, decoder, options?)` returns `{ events: AnthropicSseEvent[], newBuf }`
+- `flushAnthropicSse(buf, decoder, options?)` returns `AnthropicSseEvent[]`
+- `parseAnthropicSseLine(line, options?)` returns `AnthropicSseEvent | null`
+- `accumulateToolCallDelta(map, delta)` returns the updated `AccumulatedToolCall`
+
+All event, option and helper types are exported. `decoder` is typed as `StreamDecoder`, the part of `TextDecoder` that is used. Every export has TSDoc.
+
+## Limitations
+
+- **Not a general SSE client.** It reads `data:` lines only. It ignores `event:`, `id:` and `retry:` fields, and it does not join multi-line `data:` events, reconnect, or handle HTTP errors or retries.
+- **Choice 0 only.** The OpenAI parser reads `choices[0]`, including its `finish_reason`. Streams requested with `n > 1` are not demultiplexed.
+- **Skipping, not failing.** Malformed `data:` lines, and lines longer than `maxLineLength`, are dropped. They are reported only if you pass `onSkippedLine`.
+- **Errors are events, not exceptions.** A mid-stream `data: {"error": ...}` becomes an `error` event (see "Errors in the stream"), but `event: error` lines are ignored, and the parser does not stop after an error or after `[DONE]`.
+- **Shape checks are shallow.** The OpenAI parser reads the fields it needs and ignores wrongly typed ones. The Anthropic parser checks only for an object with a string `type`.
+- **Provider coverage.** The parsers handle the OpenAI chat completions and Anthropic Messages stream formats. They do not cover the OpenAI Responses API stream, Gemini's native format, or reasoning-specific fields beyond what the types list. OpenAI-compatible servers that deviate from the format may not parse.
+- **Unaudited against live APIs.** The tests use hand-written fixtures that follow the documented formats, not recorded real streams.
+
+## Development
+
+```sh
+npm install
+npm run verify   # typecheck, lint, tests with coverage, build
+```
+
+Individual steps: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:coverage`, `npm run build`. CI runs them on Node 18, 20 and 22, on Linux, macOS and Windows. See [CONTRIBUTING.md](CONTRIBUTING.md) for the module layout and standards.
+
+### Fresh-install smoke test
+
+`npm run smoke` installs the package the way a new user would (an `npm pack` of this checkout, into an empty project with an empty npm cache), runs `scripts/smoke/scenario.mjs` against the installed copy and type-checks `scripts/smoke/consumer.ts` against its published types. `SMOKE_SOURCE=github npm run smoke` installs from GitHub instead (`SMOKE_REF=<branch>` to pick a branch), which is exactly what the Install section above does. It needs network access to the npm registry.
+
+## Prior art and credits
+
+This package is one small tool among several for the same job, and it borrows from the people who got there first. If one of these fits your case better, use it.
+
+- [eventsource-parser](https://github.com/rexxars/eventsource-parser) by Espen Hovlandsdal is the widely used SSE framing parser. It implements the full SSE field set (multi-line `data:`, `id:`, `retry:`) that this package deliberately skips, and its `maxBufferSize` option shows how to bound memory on streams you do not control.
+- The [OpenAI Node SDK](https://github.com/openai/openai-node) is the full client. It turns mid-stream error payloads into exceptions and tracks `finish_reason`, and it was the reference for how this package should treat both.
+- The [Vercel AI SDK](https://github.com/vercel/ai) has a streaming tool-call tracker for OpenAI-compatible deltas, the same job as `accumulateToolCallDelta` with more policy around ids and validation.
+- [llm-sse](https://github.com/slegarraga/llm-sse) by Santiago Legarraga covers a wider scope: OpenAI (chat completions and Responses), Anthropic and Gemini, normalized into one event type. This package stays closer to each provider's wire shape and covers fewer providers.
+
+Mistakes and omissions here are this package's own. Corrections are welcome as issues.
+
+## License
+
+MIT. Copyright (c) 2026 Infinite Systems LLC. See [LICENSE](LICENSE).

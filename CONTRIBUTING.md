@@ -1,0 +1,43 @@
+# Contributing
+
+## Setup
+
+```sh
+npm install
+npm run verify
+```
+
+`verify` runs typecheck, lint (zero warnings allowed), tests with a coverage threshold, and the build. All four must pass before a change is merged. CI runs the same steps, plus `npm run smoke`, on Node 18, 20 and 22 on Linux, macOS and Windows.
+
+## Module layout
+
+| File | Responsibility |
+| --- | --- |
+| `src/index.ts` | The only public entry point. Re-exports the public API. |
+| `src/types.ts` | Types shared by all parsers: `StreamDecoder`, `ParseResult`, `ParseOptions`, `SkippedLine`. |
+| `src/openai.ts` | OpenAI-compatible stream: event types (text, tool call, finish, usage, error, done), `parseOpenAiSseChunk`, `flushOpenAiSse`. |
+| `src/anthropic.ts` | Anthropic stream: event types, `parseAnthropicSseLine`, `parseAnthropicSseChunk`, `flushAnthropicSse`. |
+| `src/toolCalls.ts` | `accumulateToolCallDelta` for OpenAI-style tool call deltas. |
+| `src/framing.ts` | Internal. Turns decoded text into complete lines within the `maxLineLength` limit: where a line ends, the leftover buffer, and what happens to a line that is too long. Not exported from the package. |
+| `src/numbers.ts` | Internal. Reads server-controlled numbers safely: `tokenCount` and `toolCallIndex`. Not exported from the package. |
+| `src/lines.ts` | Internal `data:` payload and JSON-object helpers shared by the parsers. Not exported from the package. |
+
+Tests live in `test/`, one file per concern. They use no mocks: every module is a pure function over bytes and strings.
+
+## Standards
+
+- **Pure modules.** No I/O, no globals, no module-level mutable state. Keep the public surface small.
+- **Strict types.** TypeScript `strict` plus extra flags (see `tsconfig.json`), no `any`, explicit return types on functions, `import type` for types.
+- **Documentation.** Every exported symbol has a TSDoc description (enforced by lint). Comments explain contracts and rationale, not history. No ticket IDs or dates in comments.
+- **No silent failures.** Deliberately skipped input must be observable (see `onSkippedLine`). Every `catch` states why it is safe.
+- **Complexity.** ESLint caps cyclomatic complexity at 12 and function length at 60 lines. Split before raising the cap.
+- **Tests.** Every behaviour change comes with a test that fails on the old code. Cover error and skip paths. Coverage thresholds are enforced (see `vitest.config.ts`). Assert on output, not on internal calls.
+- **Mechanical changes** (moves, renames, refactors) must not change any test expectation. Keep them separate from behaviour changes.
+- **Formatting.** See `.editorconfig`: 2 spaces, LF, UTF-8, final newline.
+
+## Adding a parser
+
+1. Create `src/<provider>.ts` with its event types, a `parse<Provider>SseChunk` and a `flush<Provider>Sse`, built on `src/framing.ts` (chunk splitting and the line-length limit) and the helpers in `src/lines.ts`.
+2. Re-export the public names from `src/index.ts`.
+3. Add `test/<provider>.test.ts`, covering split chunks, malformed lines (with `onSkippedLine`) and flush.
+4. Document it in the README API section and in `CHANGELOG.md`.

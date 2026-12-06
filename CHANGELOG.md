@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+
+- `parseOpenAiSseChunk`, `parseAnthropicSseChunk` and `parseAnthropicSseLine` for OpenAI-compatible and Anthropic streams.
+- `accumulateToolCallDelta` for rebuilding OpenAI-style tool calls.
+- `flushOpenAiSse` and `flushAnthropicSse` to finish a stream and emit a final line that lacks a trailing newline.
+- `onSkippedLine` option on every parse and flush function, reporting skipped `data:` lines with a reason.
+- `npm run smoke`: a fresh-install smoke test that installs the packed package into an empty project and streams realistic OpenAI and Anthropic transcripts through it, over HTTP and at every chunk boundary.
+- TSDoc on every export, strict TypeScript configuration, ESLint with a TSDoc requirement, coverage thresholds and CI on Node 18, 20 and 22.
+- CI also runs on macOS and Windows (the full matrix is 3 operating systems by 3 Node versions), and `.gitattributes` pins LF line endings so Windows checkouts match the lint and test expectations.
+- `maxLineLength` option on every parse and flush function (default 8 MiB, `Infinity` to disable). A longer line is dropped, reported once through `onSkippedLine` with the new reason `"line-too-long"`, and its tail is discarded up to the next newline, so memory stays bounded and no part of a dropped line is parsed. The result does not depend on how the stream is chunked. **Behavior change:** a single line over 8 MiB used to be parsed and is now skipped; pass `Infinity` to keep the old behavior.
+- OpenAI streams: a mid-stream `data: {"error": ...}` payload now produces an `error` event (`message`, `errorType`, `code`, each when present) instead of nothing. New exported type `SseError`; `SseEvent` gains it, so an exhaustive `switch` over `evt.type` needs a new case.
+- OpenAI streams: the `finish_reason` of `choices[0]` (`"stop"`, `"length"`, `"tool_calls"`, `"content_filter"`, or any other non-empty string) now produces a `finish` event with `reason`. New exported type `SseFinish`; `SseEvent` gains it, so an exhaustive `switch` over `evt.type` needs a new case. Within one chunk the order is text and tool calls, finish, usage, error.
+- README: a "Prior art and credits" section naming the libraries this one sits next to.
+
+### Fixed
+
+- Parsing one long line that arrives in many small chunks was quadratic (a 2 MiB line in 64-byte chunks took about 34 s; it now takes about 20 ms). The leftover text is no longer rescanned on every chunk. Results are unchanged. A test now guards the time budget.
+
+### Changed
+
+- OpenAI `usage` events: `promptTokens` and `completionTokens` are now whole numbers from 0 to `Number.MAX_SAFE_INTEGER`, like `cachedTokens` already was. Before, a server could make them negative, fractional or `Infinity`.
+- OpenAI tool calls: an entry whose `index` is a number but not a non-negative whole number (`-1`, `1.5`, `1e309`) is skipped and reported through `onSkippedLine` with the new reason `"invalid-tool-call-index"`, instead of becoming an accumulator key. A missing or non-numeric `index` is still read as 0.

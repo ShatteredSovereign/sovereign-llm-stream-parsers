@@ -1,0 +1,71 @@
+/**
+ * Type-level smoke test: compiled with `tsc --noEmit` against the installed
+ * package's declarations. It must compile under strict consumer settings.
+ */
+import {
+  accumulateToolCallDelta,
+  flushAnthropicSse,
+  flushOpenAiSse,
+  parseAnthropicSseChunk,
+  parseAnthropicSseLine,
+  parseOpenAiSseChunk,
+  type AccumulatedToolCall,
+  type AnthropicSseEvent,
+  type ParseOptions,
+  type SseEvent,
+  type SkippedLine,
+} from "sovereign-llm-stream-parsers";
+
+const options: ParseOptions = {
+  maxLineLength: 1_000_000,
+  onSkippedLine: (s: SkippedLine) => console.warn(s.reason, s.line),
+};
+
+export async function readOpenAi(res: Response): Promise<string> {
+  const decoder = new TextDecoder();
+  const calls = new Map<number, AccumulatedToolCall>();
+  let buf = "";
+  let text = "";
+  const handle = (evt: SseEvent): void => {
+    switch (evt.type) {
+      case "text":
+        text += evt.content;
+        break;
+      case "tool_call":
+        accumulateToolCallDelta(calls, evt);
+        break;
+      case "usage":
+        console.log(evt.promptTokens, evt.completionTokens, evt.cachedTokens ?? 0);
+        break;
+      case "finish":
+        console.log(evt.reason);
+        break;
+      case "error":
+        throw new Error(evt.message ?? evt.errorType ?? "stream error");
+      case "done":
+        break;
+    }
+  };
+  if (!res.body) return text;
+  const reader = res.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const { events, newBuf } = parseOpenAiSseChunk(value, buf, decoder, options);
+    buf = newBuf;
+    events.forEach(handle);
+  }
+  flushOpenAiSse(buf, decoder, options).forEach(handle);
+  return text;
+}
+
+export function anthropicText(chunk: Uint8Array): string {
+  const decoder = new TextDecoder();
+  const { events, newBuf } = parseAnthropicSseChunk(chunk, "", decoder);
+  const all: AnthropicSseEvent[] = [...events, ...flushAnthropicSse(newBuf, decoder)];
+  const single = parseAnthropicSseLine('data: {"type":"message_stop"}');
+  if (single) all.push(single);
+  return all
+    .map((e) => (e.type === "content_block_delta" && e.delta.type === "text_delta" ? e.delta.text : ""))
+    .join("");
+}
