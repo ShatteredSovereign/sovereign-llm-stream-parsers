@@ -42,6 +42,10 @@ Tests live in `test/`, one file per concern. They use no mocks: every module is 
 3. Add `test/<provider>.test.ts`, covering split chunks, malformed lines (with `onSkippedLine`) and flush.
 4. Document it in the README API section and in `CHANGELOG.md`.
 
+## Dependency updates
+
+Dependabot (`.github/dependabot.yml`) opens weekly pull requests for npm development dependencies, grouped into one, and for GitHub Actions. CI checks them like any other change; nothing merges automatically. It skips major versions of `typescript` (typescript-eslint has to support a TypeScript major first) and `@types/node` (the types follow Node 22, the oldest supported version). Those move by hand, in a pull request of their own.
+
 ## Test-runner versions
 
 vitest 5 needs Node 22.12 or later and takes `vite` as a peer dependency. `vite` is listed as a direct development dependency at `^6.4.6`, the version this suite is tested with; moving to Vite 7 or 8 is a separate change to make and test on its own.
