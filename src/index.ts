@@ -25,5 +25,7 @@ export type {
   KnownAnthropicBlockType,
 } from "./anthropic.js";
 export { flushAnthropicSse, parseAnthropicSseChunk, parseAnthropicSseLine } from "./anthropic.js";
+export type { AccumulatedAnthropicToolUse } from "./anthropicToolUse.js";
+export { accumulateAnthropicToolUse } from "./anthropicToolUse.js";
 export type { AccumulatedToolCall } from "./toolCalls.js";
 export { accumulateToolCallDelta } from "./toolCalls.js";

@@ -3,12 +3,14 @@
  * package's declarations. It must compile under strict consumer settings.
  */
 import {
+  accumulateAnthropicToolUse,
   accumulateToolCallDelta,
   flushAnthropicSse,
   flushOpenAiSse,
   parseAnthropicSseChunk,
   parseAnthropicSseLine,
   parseOpenAiSseChunk,
+  type AccumulatedAnthropicToolUse,
   type AccumulatedToolCall,
   type AnthropicSseEvent,
   type ParseOptions,
@@ -82,4 +84,11 @@ export function anthropicStop(evt: AnthropicSseEvent): string | undefined {
     default:
       return undefined;
   }
+}
+
+/** Rebuild Anthropic tool inputs the way the README shows. */
+export function anthropicToolInputs(events: AnthropicSseEvent[]): unknown[] {
+  const blocks = new Map<number, AccumulatedAnthropicToolUse>();
+  for (const evt of events) accumulateAnthropicToolUse(blocks, evt);
+  return [...blocks.values()].filter((b) => b.complete && !b.serverTool).map((b) => JSON.parse(b.arguments || "{}") as unknown);
 }

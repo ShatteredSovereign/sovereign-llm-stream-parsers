@@ -4,7 +4,7 @@ Small, dependency-free parsers for the Server-Sent Events (SSE) streams that LLM
 
 - OpenAI-compatible chat completion streams (text, tool calls, finish reason, usage, errors, `[DONE]`)
 - Anthropic Messages API streams (typed events)
-- A tool-call accumulator for OpenAI-style deltas
+- Tool-call accumulators for OpenAI-style deltas and Anthropic `tool_use` blocks
 
 The parsers are pure functions. They do no I/O and make no network requests, so you bring your own HTTP client. There are no runtime dependencies.
 
@@ -215,7 +215,24 @@ switch (evt.type) {
 
 A mid-stream failure is an `error` event, for example `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`, and the stop reason is `delta.stop_reason` of the `message_delta` event (`"end_turn"`, `"max_tokens"`, `"tool_use"`, ...). A stream that ends without `message_stop` is incomplete.
 
-Anthropic tool use arrives as a `content_block_start` with `content_block.type === "tool_use"` followed by `input_json_delta` events. `accumulateToolCallDelta` is for OpenAI-style deltas only, so for Anthropic, concatenate `delta.partial_json` per block `index` yourself. `test/stream-edge-cases.test.ts` has a worked example.
+Anthropic tool use arrives as a `content_block_start` with `content_block.type === "tool_use"` followed by `input_json_delta` events and a `content_block_stop`. `accumulateToolCallDelta` is for OpenAI-style deltas only; for Anthropic use `accumulateAnthropicToolUse`, which keeps one entry per block `index`:
+
+```ts
+import { accumulateAnthropicToolUse, type AccumulatedAnthropicToolUse } from "sovereign-llm-stream-parsers";
+
+const blocks = new Map<number, AccumulatedAnthropicToolUse>(); // one map per message
+// ...inside the read loop above:
+for (const evt of events) accumulateAnthropicToolUse(blocks, evt);
+
+// After the stream ends:
+for (const block of blocks.values()) {
+  if (!block.complete || block.serverTool) continue; // cut off, or run by the API itself
+  const input: unknown = JSON.parse(block.arguments || "{}");
+  console.log(block.id, block.name, input);
+}
+```
+
+`arguments` is the raw concatenated `partial_json`; it is not parsed for you, and a tool with no arguments leaves it empty, which is why the example falls back to `"{}"`. Models can emit invalid JSON, so wrap `JSON.parse` in a `try`/`catch`.
 
 ## API
 
@@ -225,6 +242,7 @@ Anthropic tool use arrives as a `content_block_start` with `content_block.type =
 - `flushAnthropicSse(buf, decoder, options?)` returns `AnthropicSseEvent[]`
 - `parseAnthropicSseLine(line, options?)` returns `AnthropicSseEvent | null`
 - `accumulateToolCallDelta(map, delta)` returns the updated `AccumulatedToolCall`
+- `accumulateAnthropicToolUse(map, event)` returns the updated `AccumulatedAnthropicToolUse`, or `undefined` for an event that is not about a tool block
 
 All event, option and helper types are exported. `decoder` is typed as `StreamDecoder`, the part of `TextDecoder` that is used. Every export has TSDoc.
 

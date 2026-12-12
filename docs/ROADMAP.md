@@ -1,6 +1,6 @@
 # Roadmap
 
-A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.3.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
+A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.4.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
 
 ## Architecture
 
@@ -15,7 +15,8 @@ A small, zero-runtime-dependency TypeScript package that turns raw SSE bytes int
 | `src/numbers.ts` | Internal. Reads server-controlled numbers safely (token counts, tool-call indexes). |
 | `src/openai.ts` | OpenAI-compatible events and parse/flush: `text`, `tool_call`, `usage`, `finish`, `error`, `done`. |
 | `src/anthropic.ts` | Anthropic events; the shape check is an object with a string `type`, then a type assertion. |
-| `src/toolCalls.ts` | `accumulateToolCallDelta` for OpenAI-style fragments, keyed by `index`. |
+| `src/toolCalls.ts` | `accumulateToolCallDelta` for OpenAI-style fragments, keyed by `index`, or placed by id and name when the server sends none. |
+| `src/anthropicToolUse.ts` | `accumulateAnthropicToolUse`: `tool_use` and `server_tool_use` inputs rebuilt from block events, keyed by block `index`. |
 
 Callers thread `buf` and `decoder` through every call. That contract is easy to get wrong; a stateful helper could hide it without removing the pure functions.
 
@@ -42,7 +43,6 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 
 - **Anthropic error and finish events**, with the same skip-or-event discipline as the OpenAI side.
 - **A stateful helper** (`createOpenAiParser()` / `createAnthropicParser()` with `push`/`flush`), and optionally a `TransformStream`, that hides `buf` and `decoder`. The pure functions stay.
-- **`accumulateAnthropicToolUse`**, concatenating `partial_json` by block index. The README already tells people to do this by hand.
 - **Demultiplex `n > 1` choices.** They are reported now, not yet delivered.
 - **Optional stop-at-`[DONE]`**, with a skip reason for trailing events. The official OpenAI SDK stops; this parser does not.
 - **OpenAI Responses API**, `reasoning_content` / refusal fields, and Gemini. Look at llm-sse before inventing a third event union.

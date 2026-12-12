@@ -20,6 +20,7 @@ Working on this repository needs Node.js 22.22.2 or newer on the 22 line, or 24.
 | `src/openai.ts` | OpenAI-compatible stream: event types (text, tool call, finish, usage, error, done), `parseOpenAiSseChunk`, `flushOpenAiSse`. |
 | `src/anthropic.ts` | Anthropic stream: event types, `parseAnthropicSseLine`, `parseAnthropicSseChunk`, `flushAnthropicSse`. |
 | `src/toolCalls.ts` | `accumulateToolCallDelta` for OpenAI-style tool call deltas. |
+| `src/anthropicToolUse.ts` | `accumulateAnthropicToolUse` for Anthropic `tool_use` blocks. |
 | `src/framing.ts` | Internal. Turns decoded text into complete lines within the `maxLineLength` limit: where a line ends, the leftover buffer, and what happens to a line that is too long. Not exported from the package. |
 | `src/numbers.ts` | Internal. Reads server-controlled numbers safely: `tokenCount` and `toolCallIndex`. Not exported from the package. |
 | `src/lines.ts` | Internal `data:` payload and JSON-object helpers shared by the parsers. Not exported from the package. |
