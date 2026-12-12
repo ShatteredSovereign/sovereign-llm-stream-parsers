@@ -16,7 +16,7 @@ Not published to npm yet. Until it is, install from Git (npm builds it on instal
 npm install github:ShatteredSovereign/sovereign-llm-stream-parsers
 ```
 
-Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.22.2 or newer (or 24.15+ on Node 24); see [CONTRIBUTING.md](CONTRIBUTING.md). The parsers use only `TextDecoder` and `Uint8Array`, so other runtimes that have them may work, but only Node is tested. ESM only.
+Requires Node 22.12 or newer (Node 18 and 20 are past upstream end-of-life). Working on the repository itself needs 22.22.2 or newer (or 24.15+ on Node 24); see [CONTRIBUTING.md](CONTRIBUTING.md). The parsers use only `TextDecoder` and `Uint8Array`, so other runtimes that have them may work, but only Node is tested. ESM only. In TypeScript, `for await` over `res.body` needs `@types/node` (or `"lib": ["DOM", "DOM.AsyncIterable"]`); with only the `DOM` lib it does not type-check.
 
 ## How the parsers work
 
@@ -43,16 +43,18 @@ const res = await fetch("https://api.openai.com/v1/chat/completions", {
     Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
   },
   body: JSON.stringify({
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna", // use any current model id
     stream: true,
     stream_options: { include_usage: true },
     messages: [{ role: "user", content: "Say hello." }],
   }),
 });
+// An HTTP error (bad key, retired model) is a JSON body, not a stream: check first.
+if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
 
 const decoder = new TextDecoder();
 let buf = "";
-for await (const chunk of res.body!) {
+for await (const chunk of res.body) {
   const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
   buf = newBuf;
   for (const evt of events) {
@@ -110,7 +112,7 @@ Some OpenAI-compatible servers report a failure after the HTTP status was alread
 if (evt.type === "error") throw new Error(evt.message ?? "the stream reported an error");
 ```
 
-An `error` that is a non-empty string or an object counts, even an empty object; `null`, `false` and `""` do not, because some servers send `"error": null` on every chunk. Check the HTTP status before reading the stream, and treat a stream that ends without a `done` event as incomplete. Named SSE events (`event: error`) are not read, because `event:` lines are ignored.
+An `error` that is a non-empty string or an object counts, even an empty object; `null`, `false` and `""` do not, because some servers send `"error": null` on every chunk. Check the HTTP status before reading the stream (the examples above do: a failed request returns a JSON body with no `data:` lines, which parses to no events at all, so an unchecked error looks like an empty answer), and treat a stream that ends without a `done` event as incomplete. Named SSE events (`event: error`) are not read, because `event:` lines are ignored.
 
 ## Skipped lines
 
@@ -129,7 +131,9 @@ parseOpenAiSseChunk(chunk, buf, decoder, {
 A server that never sends a newline would otherwise make `newBuf` grow without bound. Every parse and flush function therefore accepts `maxLineLength` (in characters, default 8 MiB, `Infinity` to turn it off):
 
 ```ts
-const options = { maxLineLength: 1_000_000, onSkippedLine: ({ reason }) => console.warn(reason) };
+import type { ParseOptions } from "sovereign-llm-stream-parsers";
+
+const options: ParseOptions = { maxLineLength: 1_000_000, onSkippedLine: ({ reason }) => console.warn(reason) };
 parseOpenAiSseChunk(chunk, buf, decoder, options);
 ```
 
@@ -159,7 +163,7 @@ for (const call of calls.values()) {
 }
 ```
 
-Some servers send no `index` at all. Gemini's OpenAI-compatible endpoint is one: it sends each function call whole, in its own chunk, with an id such as `function-call-123` and no `index`. Such a delta has `indexMissing: true`, and `accumulateToolCallDelta` places it by id and name instead: a new id (or, without ids, a second name) starts a new call, a repeated id continues that call, and a fragment with neither continues the latest call. The map keys are then 0, 1, 2 in order of arrival. If you key calls by `evt.index` yourself, check `indexMissing` first.
+Some servers send no `index` at all. Gemini's OpenAI-compatible endpoint is one: it sends each function call whole, in its own chunk, with an id (live streams in December 2026 used ids such as `call_8008299361198359249`) and no `index`. Such a delta has `indexMissing: true`, and `accumulateToolCallDelta` places it by id and name instead: a new id (or, without ids, a second name) starts a new call, a repeated id continues that call, and a fragment with neither continues the latest call. The map keys are then 0, 1, 2 in order of arrival. If you key calls by `evt.index` yourself, check `indexMissing` first.
 
 `arguments` is the concatenated raw string and is never parsed for you. Models can emit invalid JSON, so wrap `JSON.parse` in a `try`/`catch`.
 
@@ -176,16 +180,17 @@ const res = await fetch("https://api.anthropic.com/v1/messages", {
     "anthropic-version": "2023-06-01",
   },
   body: JSON.stringify({
-    model: "claude-sonnet-4-20250514", // use any current model id
+    model: "claude-haiku-5-5", // use any current model id
     max_tokens: 256,
     stream: true,
     messages: [{ role: "user", content: "Say hello." }],
   }),
 });
+if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
 
 const decoder = new TextDecoder();
 let buf = "";
-for await (const chunk of res.body!) {
+for await (const chunk of res.body) {
   const { events, newBuf } = parseAnthropicSseChunk(chunk, buf, decoder);
   buf = newBuf;
   for (const evt of events) {
@@ -248,13 +253,13 @@ All event, option and helper types are exported. `decoder` is typed as `StreamDe
 
 ## Provider notes
 
-What each provider's stream looks like, as far as the fixtures in `test/fixtures/providers.ts` cover it. The fixtures are rebuilt from provider documentation and public bug reports, not recorded from live calls, so treat this as a guide and check a real stream before relying on a detail.
+What each provider's stream looks like, as far as the fixtures cover it. `test/fixtures/providers.ts` is rebuilt from provider documentation and public bug reports. `test/fixtures/live/` holds Anthropic (`claude-haiku-5-5`) and Gemini (`gemini-3.5-flash-lite`, OpenAI-compatible endpoint) streams recorded from the live APIs on 2026-12-12: text, one tool call and three parallel tool calls, replayed under every chunking. The OpenAI and xAI rows come from documentation only. Treat this as a guide and check a real stream before relying on a detail.
 
 | Provider | What to expect |
 | --- | --- |
 | OpenAI | Text and tool call deltas, a `finish` event, then (with `stream_options.include_usage`) one `usage` chunk with empty `choices`, then `[DONE]`. |
 | xAI (chat completions) | `usage` on every chunk, with running totals: keep the latest. `reasoning_content` deltas are not turned into events, so a chunk with only reasoning yields nothing. A tool call arrives whole in one chunk. xAI's documentation calls this endpoint legacy; the Responses API stream it prefers is not parsed here. |
-| Gemini (OpenAI-compatible endpoint) | Tool calls have no `index`, so the events carry `indexMissing: true` and `accumulateToolCallDelta` places them by id. A function call is followed by `finish_reason: "stop"`, not `"tool_calls"`: decide whether to run tools by whether any call was accumulated, not by the reason. Gemini's native `streamGenerateContent` format is not parsed. |
+| Gemini (OpenAI-compatible endpoint) | Tool calls have no `index`, so the events carry `indexMissing: true` and `accumulateToolCallDelta` places them by id. A function call is followed by `finish_reason: "stop"`, not `"tool_calls"`: decide whether to run tools by whether any call was accumulated, not by the reason. Gemini 3 models also attach `extra_content.google.thought_signature` to the first call of a turn; the parser does not surface it, so if you send the calls back for another turn, read it from the raw line yourself. Gemini's native `streamGenerateContent` format is not parsed. |
 | Anthropic | `ping` events anywhere, an `error` event (for example `overloaded_error`) in place of the rest of the stream, and no `[DONE]`: the stream ends after `message_stop`. |
 
 ## Limitations
@@ -265,7 +270,8 @@ What each provider's stream looks like, as far as the fixtures in `test/fixtures
 - **Errors are events, not exceptions.** A mid-stream `data: {"error": ...}` becomes an `error` event (see "Errors in the stream"), but `event: error` lines are ignored, and the parser does not stop after an error or after `[DONE]`.
 - **Shape checks are shallow.** The OpenAI parser reads the fields it needs and ignores wrongly typed ones. The Anthropic parser checks only for an object with a string `type`.
 - **Provider coverage.** The parsers handle the OpenAI chat completions and Anthropic Messages stream formats. They do not cover the OpenAI Responses API stream, Gemini's native format, or reasoning-specific fields beyond what the types list. OpenAI-compatible servers that deviate from the format may not parse.
-- **Unaudited against live APIs.** The tests use hand-written fixtures that follow the documented formats (and, for Gemini, a chunk quoted in a public bug report), not recorded real streams.
+- **Partly checked against live APIs.** Besides hand-written fixtures that follow the documented formats, the tests replay streams recorded from the live Anthropic and Gemini (OpenAI-compatible) APIs on 2026-12-12. OpenAI and xAI streams are covered only by fixtures built from their documentation. Providers change their streams; a recording shows what one model sent on one day.
+- **Gemini thought signatures are not surfaced.** `extra_content` on a Gemini tool call is dropped, including the `thought_signature` that Gemini 3 asks you to send back with the call on the next turn.
 
 ## Development
 

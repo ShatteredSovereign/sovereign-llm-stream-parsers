@@ -1,0 +1,10 @@
+data: {"choices":[{"delta":{"content":"one,","role":"assistant"},"index":0}],"created":1797114234,"id":"eskda9e2DJzRjMcP_ZOWsQM","model":"gemini-3.5-flash-lite","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":" two, three, four, five, six, seven, eight, nine, ten,","role":"assistant"},"index":0}],"created":1797114234,"id":"eskda9e2DJzRjMcP_ZOWsQM","model":"gemini-3.5-flash-lite","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"content":" eleven, twelve, done","role":"assistant"},"index":0}],"created":1797114234,"id":"eskda9e2DJzRjMcP_ZOWsQM","model":"gemini-3.5-flash-lite","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"extra_content":{"google":{"thought_signature":"EqMBCqABAVjVB3se1nMkvhRzZjHeZZUDk6kUfCp1kL9WQx6+oTnE+QgHPHmnYzH80KJpNZ/BYn7QyCFaSM79V79uebRZHxRx4J7sfXiSoZyDz8Vn12ggO7H40PdsSoyLZg+PhBS/rhrB4Bq7r68uxErCdPPunuM+/qHQfF2YFEeFsRqAoq8xtC1/ah2V5iOt1vNeY+iaUYMQWQesCxv9BlKUXf5/kw=="}},"role":"assistant"},"finish_reason":"stop","index":0}],"created":1797114234,"id":"eskda9e2DJzRjMcP_ZOWsQM","model":"gemini-3.5-flash-lite","object":"chat.completion.chunk"}
+
+data: [DONE]
+

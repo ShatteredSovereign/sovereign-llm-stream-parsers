@@ -4,6 +4,16 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Tests that replay streams recorded from the live Anthropic Messages API (`claude-haiku-5-5`) and Gemini's OpenAI-compatible endpoint (`gemini-3.5-flash-lite`) on 2026-12-12: text, one tool call and three parallel tool calls, under every two-way split, one byte at a time and in random chunks (`test/fixtures/live/`).
+
+### Changed
+
+- README: the OpenAI and Anthropic examples check `res.ok` before reading the stream. Run as written, the Anthropic example called a model retired on 2026-06-15, got a 404 JSON body, parsed it to no events and exited 0 with no output. Both now use current model ids.
+- README: the `maxLineLength` options example is typed as `ParseOptions`; under `strict` its untyped callback parameter failed with TS7031.
+- README: notes that `for await` over `res.body` needs `@types/node` or `DOM.AsyncIterable`, that live Gemini tool call ids look like `call_<digits>`, that Gemini 3 `thought_signature` is not surfaced, and which provider notes rest on live recordings.
+
 ## [0.4.1] - 2026-12-12
 
 ### Changed
