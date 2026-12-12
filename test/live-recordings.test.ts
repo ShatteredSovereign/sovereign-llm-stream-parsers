@@ -1,6 +1,7 @@
 /**
  * Streams recorded from the live APIs on 2026-12-12 (claude-haiku-5-5 on the
- * Messages API, gemini-3.5-flash-lite on Gemini's OpenAI-compatible endpoint),
+ * Messages API, gemini-3.5-flash-lite on Gemini's OpenAI-compatible endpoint,
+ * gpt-6-luna on OpenAI chat completions, grok-4.3 on xAI chat completions),
  * byte for byte as they arrived, replayed under every chunking.
  *
  * The hand-written fixtures in providers.ts follow the documentation; these
@@ -73,6 +74,14 @@ const CASES = [
   { name: "gemini-tool", outcome: openAiOutcome, text: "", finish: "stop", cities: ["Paris"] },
   // Gemini sends each parallel call whole, with no index: the case 0.3.0 fixed.
   { name: "gemini-parallel", outcome: openAiOutcome, text: "", finish: "stop", cities: ["Paris", "Tokyo", "Lima"] },
+  { name: "openai-text", outcome: openAiOutcome, text: TEXT, finish: "stop", cities: [] },
+  { name: "openai-tool", outcome: openAiOutcome, text: "", finish: "tool_calls", cities: ["Paris"] },
+  { name: "openai-parallel", outcome: openAiOutcome, text: "", finish: "tool_calls", cities: ["Paris", "Tokyo", "Lima"] },
+  // grok-4.3 put a newline before "done"; reasoning_content deltas must not leak into the text.
+  { name: "xai-text", outcome: openAiOutcome, text: TEXT.replace(", done", "\ndone"), finish: "stop", cities: [] },
+  { name: "xai-tool", outcome: openAiOutcome, text: "", finish: "tool_calls", cities: ["Paris"] },
+  // xAI sends each parallel call whole, with its index.
+  { name: "xai-parallel", outcome: openAiOutcome, text: "", finish: "tool_calls", cities: ["Paris", "Tokyo", "Lima"] },
 ] as const;
 
 describe.each(CASES.map((c) => [c.name, c] as const))("live recording %s", (_name, c) => {

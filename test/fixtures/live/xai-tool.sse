@@ -1,0 +1,18 @@
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":"Checking the weather","role":"assistant"}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":" in Paris."}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":"\n\nPreparing to call "}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":"the get_weather tool"}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":" for Paris."}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call-66dca1ff-049d-4873-a41a-30718d668c16-0","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"},"index":0,"type":"function"}]}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"198745c5-4756-9575-afa8-80de9e14203c","object":"chat.completion.chunk","created":1797115104,"model":"grok-4.3","choices":[],"usage":{"prompt_tokens":289,"completion_tokens":10,"total_tokens":504,"prompt_tokens_details":{"text_tokens":289,"audio_tokens":0,"image_tokens":0,"cached_tokens":128},"completion_tokens_details":{"reasoning_tokens":205,"audio_tokens":0,"accepted_prediction_tokens":0,"rejected_prediction_tokens":0},"num_sources_used":0,"cost_in_usd_ticks":7643500},"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: [DONE]
+

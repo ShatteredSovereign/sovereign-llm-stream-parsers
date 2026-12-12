@@ -1,0 +1,16 @@
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":"Fetching weather for","role":"assistant"}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":" Paris, Tokyo, and Lima"}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{"reasoning_content":" in parallel."}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call-79a788ee-73e2-4ba2-9ee1-d7791140c38a-0","function":{"name":"get_weather","arguments":"{\"city\":\"Paris\"}"},"index":0,"type":"function"}]}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call-79a788ee-73e2-4ba2-9ee1-d7791140c38a-1","function":{"name":"get_weather","arguments":"{\"city\":\"Tokyo\"}"},"index":1,"type":"function"}]}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{"tool_calls":[{"id":"call-79a788ee-73e2-4ba2-9ee1-d7791140c38a-2","function":{"name":"get_weather","arguments":"{\"city\":\"Lima\"}"},"index":2,"type":"function"}]}}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: {"id":"f89f46ac-083f-9e95-8b18-a70b5fefdac0","object":"chat.completion.chunk","created":1797115061,"model":"grok-4.3","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}],"system_fingerprint":"fp_eb3c003fc66c14ed","service_tier":"default"}
+
+data: [DONE]
+

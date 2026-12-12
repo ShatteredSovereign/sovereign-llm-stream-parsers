@@ -102,7 +102,7 @@ Within one chunk, events are always ordered: text and tool calls, then `finish`,
 
 ## Usage can repeat
 
-OpenAI sends one usage chunk at the end of the stream (with `stream_options.include_usage`). Some compatible servers send a `usage` object on every chunk, and xAI's chat completions stream does: each `usage` event then carries the totals so far. Keep the latest `usage` event instead of adding them up.
+OpenAI sends one usage chunk at the end of the stream (with `stream_options.include_usage`). Some compatible servers send a `usage` object on every chunk (xAI's chat completions stream has been reported to do this): each `usage` event then carries the totals so far. Keep the latest `usage` event instead of adding them up.
 
 ## Errors in the stream
 
@@ -253,12 +253,12 @@ All event, option and helper types are exported. `decoder` is typed as `StreamDe
 
 ## Provider notes
 
-What each provider's stream looks like, as far as the fixtures cover it. `test/fixtures/providers.ts` is rebuilt from provider documentation and public bug reports. `test/fixtures/live/` holds Anthropic (`claude-haiku-5-5`) and Gemini (`gemini-3.5-flash-lite`, OpenAI-compatible endpoint) streams recorded from the live APIs on 2026-12-12: text, one tool call and three parallel tool calls, replayed under every chunking. The OpenAI and xAI rows come from documentation only. Treat this as a guide and check a real stream before relying on a detail.
+What each provider's stream looks like, as far as the fixtures cover it. `test/fixtures/providers.ts` is rebuilt from provider documentation and public bug reports. `test/fixtures/live/` holds Anthropic (`claude-haiku-5-5`), Gemini (`gemini-3.5-flash-lite`, OpenAI-compatible endpoint), OpenAI (`gpt-6-luna`) and xAI (`grok-4.3`) streams recorded from the live APIs on 2026-12-12: text, one tool call and three parallel tool calls, replayed under every chunking. Treat this as a guide and check a real stream before relying on a detail.
 
 | Provider | What to expect |
 | --- | --- |
 | OpenAI | Text and tool call deltas, a `finish` event, then (with `stream_options.include_usage`) one `usage` chunk with empty `choices`, then `[DONE]`. |
-| xAI (chat completions) | `usage` on every chunk, with running totals: keep the latest. `reasoning_content` deltas are not turned into events, so a chunk with only reasoning yields nothing. A tool call arrives whole in one chunk. xAI's documentation calls this endpoint legacy; the Responses API stream it prefers is not parsed here. |
+| xAI (chat completions) | `usage` only when requested: live `grok-4.3` streams on 2026-12-12 sent none by default and one usage chunk at the end with `stream_options: { include_usage: true }`. Older reports had usage on every chunk, so keep the latest `usage` event rather than adding them up. `reasoning_content` deltas are not turned into events, so a chunk with only reasoning yields nothing. A tool call arrives whole in one chunk. xAI's documentation calls this endpoint legacy; the Responses API stream it prefers is not parsed here. |
 | Gemini (OpenAI-compatible endpoint) | Tool calls have no `index`, so the events carry `indexMissing: true` and `accumulateToolCallDelta` places them by id. A function call is followed by `finish_reason: "stop"`, not `"tool_calls"`: decide whether to run tools by whether any call was accumulated, not by the reason. Gemini 3 models also attach `extra_content.google.thought_signature` to the first call of a turn; the parser does not surface it, so if you send the calls back for another turn, read it from the raw line yourself. Gemini's native `streamGenerateContent` format is not parsed. |
 | Anthropic | `ping` events anywhere, an `error` event (for example `overloaded_error`) in place of the rest of the stream, and no `[DONE]`: the stream ends after `message_stop`. |
 
@@ -270,7 +270,7 @@ What each provider's stream looks like, as far as the fixtures cover it. `test/f
 - **Errors are events, not exceptions.** A mid-stream `data: {"error": ...}` becomes an `error` event (see "Errors in the stream"), but `event: error` lines are ignored, and the parser does not stop after an error or after `[DONE]`.
 - **Shape checks are shallow.** The OpenAI parser reads the fields it needs and ignores wrongly typed ones. The Anthropic parser checks only for an object with a string `type`.
 - **Provider coverage.** The parsers handle the OpenAI chat completions and Anthropic Messages stream formats. They do not cover the OpenAI Responses API stream, Gemini's native format, or reasoning-specific fields beyond what the types list. OpenAI-compatible servers that deviate from the format may not parse.
-- **Partly checked against live APIs.** Besides hand-written fixtures that follow the documented formats, the tests replay streams recorded from the live Anthropic and Gemini (OpenAI-compatible) APIs on 2026-12-12. OpenAI and xAI streams are covered only by fixtures built from their documentation. Providers change their streams; a recording shows what one model sent on one day.
+- **Partly checked against live APIs.** Besides hand-written fixtures that follow the documented formats, the tests replay streams recorded from the live Anthropic, Gemini (OpenAI-compatible), OpenAI and xAI APIs on 2026-12-12. Providers change their streams; a recording shows what one model sent on one day.
 - **Gemini thought signatures are not surfaced.** `extra_content` on a Gemini tool call is dropped, including the `thought_signature` that Gemini 3 asks you to send back with the call on the next turn.
 
 ## Development
