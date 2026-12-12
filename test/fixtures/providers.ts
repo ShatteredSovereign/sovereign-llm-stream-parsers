@@ -221,7 +221,29 @@ export const GEMINI_TOOL: Fixture<SseEvent> = {
     "data: [DONE]\n\n",
   ].join(""),
   expected: [
-    { type: "tool_call", index: 0, id: "function-call-6343865352258303385", functionName: "get_weather", argumentsFragment: '{"location":"Chicago, IL"}' },
+    { type: "tool_call", index: 0, indexMissing: true, id: "function-call-6343865352258303385", functionName: "get_weather", argumentsFragment: '{"location":"Chicago, IL"}' },
+    { type: "finish", reason: "stop" },
+    { type: "done" },
+  ],
+};
+
+/**
+ * Two parallel function calls from Gemini's OpenAI-compatible endpoint, each
+ * whole in its own chunk and neither with an `index`. Reconstructed from the
+ * single-call chunk reported at openai/openai-python#2806; the multi-call
+ * shape is inferred from the same missing `index`, not recorded.
+ */
+export const GEMINI_PARALLEL_TOOLS: Fixture<SseEvent> = {
+  name: "gemini openai-compat parallel tool calls without index",
+  text: [
+    frame({ choices: [{ delta: { role: "assistant", tool_calls: [{ function: { arguments: '{"location":"Chicago, IL"}', name: "get_weather" }, id: "function-call-111", type: "function" }] }, index: 0 }], id: "g", object: "chat.completion.chunk" }),
+    frame({ choices: [{ delta: { role: "assistant", tool_calls: [{ function: { arguments: '{"tz":"UTC"}', name: "get_time" }, id: "function-call-222", type: "function" }] }, index: 0 }], id: "g", object: "chat.completion.chunk" }),
+    frame({ choices: [{ delta: { role: "assistant" }, finish_reason: "stop", index: 0 }], id: "g", object: "chat.completion.chunk" }),
+    "data: [DONE]\n\n",
+  ].join(""),
+  expected: [
+    { type: "tool_call", index: 0, indexMissing: true, id: "function-call-111", functionName: "get_weather", argumentsFragment: '{"location":"Chicago, IL"}' },
+    { type: "tool_call", index: 0, indexMissing: true, id: "function-call-222", functionName: "get_time", argumentsFragment: '{"tz":"UTC"}' },
     { type: "finish", reason: "stop" },
     { type: "done" },
   ],
@@ -231,4 +253,4 @@ export const GEMINI_TOOL: Fixture<SseEvent> = {
 export const ANTHROPIC_FIXTURES = [ANTHROPIC_TEXT, ANTHROPIC_THINKING_TOOL, ANTHROPIC_ERROR, ANTHROPIC_SERVER_TOOL];
 
 /** Every OpenAI-compatible fixture. */
-export const OPENAI_FIXTURES = [OPENAI_TEXT, OPENAI_PARALLEL_TOOLS, OPENAI_ERROR, XAI_REASONING_TOOL, GEMINI_TEXT, GEMINI_TOOL];
+export const OPENAI_FIXTURES = [OPENAI_TEXT, OPENAI_PARALLEL_TOOLS, OPENAI_ERROR, XAI_REASONING_TOOL, GEMINI_TEXT, GEMINI_TOOL, GEMINI_PARALLEL_TOOLS];

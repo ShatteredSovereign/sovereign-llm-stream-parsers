@@ -43,6 +43,12 @@ export type SkipReason =
    * non-negative whole number. Only that entry is skipped.
    */
   | "invalid-tool-call-index"
+  /**
+   * (OpenAI) The line carried a choice other than choice 0, which happens
+   * when the request asked for `n > 1`. Reported once per line. Choice 0 is
+   * still read when the line has it, and the line's `usage` is still read.
+   */
+  | "non-primary-choice"
   /** The line is longer than `ParseOptions.maxLineLength`. It was dropped without being parsed. */
   | "line-too-long";
 

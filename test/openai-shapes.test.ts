@@ -44,6 +44,7 @@ describe("tool call shapes", () => {
     expect(event).toEqual({
       type: "tool_call",
       index: 0,
+      indexMissing: true,
       id: undefined,
       functionName: undefined,
       argumentsFragment: undefined,

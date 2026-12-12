@@ -23,8 +23,19 @@ export interface SseTextDelta {
  */
 export interface SseToolCallDelta {
   type: "tool_call";
-  /** Tool call index within the response. */
+  /**
+   * Tool call index within the response. A delta that came without a numeric
+   * `index` reports 0 here and sets {@link SseToolCallDelta.indexMissing}.
+   */
   index: number;
+  /**
+   * `true` when the server sent no numeric `index` for this delta, so
+   * `index` is a stand-in. Gemini's OpenAI-compatible endpoint does this.
+   * {@link accumulateToolCallDelta} then works out which call the delta
+   * belongs to; code that keys calls by `index` itself must not trust it.
+   * Absent otherwise.
+   */
+  indexMissing?: true | undefined;
   /** Tool call id (normally only on the first delta for this index). */
   id?: string | undefined;
   /** Function name (normally only on the first delta for this index). */
@@ -52,7 +63,7 @@ export interface SseDone {
 }
 
 /**
- * The model stopped generating. Comes from `finish_reason` of `choices[0]`.
+ * The model stopped generating. Comes from `finish_reason` of choice 0.
  *
  * It is not the end of the stream: a usage chunk and `[DONE]` usually follow.
  */
@@ -143,6 +154,7 @@ function toolCallEvent(entry: unknown, skip: ReportSkip): SseToolCallDelta | nul
   return {
     type: "tool_call",
     index,
+    ...(typeof entry["index"] === "number" ? {} : { indexMissing: true as const }),
     id: typeof entry["id"] === "string" ? entry["id"] : undefined,
     functionName: typeof fn["name"] === "string" ? fn["name"] : undefined,
     argumentsFragment: typeof fn["arguments"] === "string" ? fn["arguments"] : undefined,
@@ -166,7 +178,25 @@ function deltaEvents(delta: Record<string, unknown>, skip: ReportSkip): SseEvent
   return events;
 }
 
-/** Convert the first entry of `choices` to its delta events, then a finish event if it has a reason. */
+/** True for a `choices` entry that is choice 0: its `index` is 0, or it has no numeric `index`. */
+function isPrimaryChoice(choice: unknown): boolean {
+  return isRecord(choice) && (typeof choice["index"] !== "number" || choice["index"] === 0);
+}
+
+/**
+ * Pick choice 0 out of `choices`. A request with `n > 1` streams the other
+ * choices as entries with a higher `index`, often one per chunk, so the first
+ * entry is not always choice 0. Reports the line once if any other choice is dropped.
+ */
+function primaryChoice(choices: unknown, skip: ReportSkip): unknown {
+  if (!Array.isArray(choices)) return undefined;
+  const entries = choices as unknown[];
+  const primary = entries.find(isPrimaryChoice);
+  if (entries.some((choice) => choice !== primary && isRecord(choice))) skip("non-primary-choice");
+  return primary;
+}
+
+/** Convert choice 0 to its delta events, then a finish event if it has a reason. */
 function choiceEvents(choice: unknown, skip: ReportSkip): SseEvent[] {
   if (!isRecord(choice)) return [];
   const events = isRecord(choice["delta"]) ? deltaEvents(choice["delta"], skip) : [];
@@ -180,8 +210,7 @@ function choiceEvents(choice: unknown, skip: ReportSkip): SseEvent[] {
  * order: content and tool calls, finish, usage, error.
  */
 function eventsFromChunk(obj: Record<string, unknown>, skip: ReportSkip): SseEvent[] {
-  const choices = obj["choices"];
-  const events = choiceEvents(Array.isArray(choices) ? (choices as unknown[])[0] : undefined, skip);
+  const events = choiceEvents(primaryChoice(obj["choices"], skip), skip);
   const usage = obj["usage"];
   if (isRecord(usage)) events.push(usageEvent(usage));
   const error = errorEvent(obj["error"]);
@@ -208,7 +237,9 @@ function eventsFromLines(lines: string[], options: ParseOptions | undefined): Ss
 /**
  * Parse one raw chunk of an OpenAI-compatible SSE stream into events.
  *
- * Only `choices[0]` is read. Lines that are not `data:` lines are ignored. A
+ * Only choice 0 is read: the entry of `choices` whose `index` is 0 or absent.
+ * Other choices (`n > 1`) are dropped and reported once per line as
+ * `"non-primary-choice"`. Lines that are not `data:` lines are ignored. A
  * `data:` line that is not a JSON object is skipped, and reported through
  * `options.onSkippedLine` when provided.
  *
