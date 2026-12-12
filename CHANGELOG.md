@@ -4,6 +4,21 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- Provider regression fixtures (`test/fixtures/providers.ts`): Anthropic text, thinking, `tool_use`, server-tool and mid-stream `overloaded_error` transcripts, and OpenAI-compatible text, parallel tool call, mid-stream error, xAI (reasoning deltas, `usage` on every chunk) and Gemini (no tool-call `index`, `finish_reason: "stop"` after a function call) transcripts. They are reconstructed from provider documentation and public bug reports, not recorded from live calls.
+- `test/provider-streams.test.ts` replays each transcript at every two-way byte split, one byte at a time, under 50 seeded random chunkings, with CRLF line endings, with keep-alive comments between every line, with no final newline and truncated mid-line. Every replay must produce the same events.
+- `test/provider-stress.test.ts`: a 6 MiB delta under the default cap, a line over the cap followed by good lines, the same capped stream under 25 chunkings, 20,000 events in 1 to 512 byte chunks, a 4 MiB line in 16-byte chunks, and a bounded leftover buffer on a stream that never sends a newline.
+- Documented in the README that the xAI chat completions stream reports `usage` on every chunk, so a caller must keep the latest usage event instead of adding them up.
+
+### Changed
+
+- The changelog now has a section per version. The earlier entries moved from `[Unreleased]` to `[0.1.0]`; the package has still not been published or tagged.
+
+## [0.1.0] - unreleased
+
 ### Added
 
 - `parseOpenAiSseChunk`, `parseAnthropicSseChunk` and `parseAnthropicSseLine` for OpenAI-compatible and Anthropic streams.

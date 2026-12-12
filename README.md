@@ -98,6 +98,10 @@ The `finish_reason` of `choices[0]` becomes a `finish` event with the reason as 
 
 Within one chunk, events are always ordered: text and tool calls, then `finish`, then `usage`, then `error`.
 
+## Usage can repeat
+
+OpenAI sends one usage chunk at the end of the stream (with `stream_options.include_usage`). Some compatible servers send a `usage` object on every chunk, and xAI's chat completions stream does: each `usage` event then carries the totals so far. Keep the latest `usage` event instead of adding them up.
+
 ## Errors in the stream
 
 Some OpenAI-compatible servers report a failure after the HTTP status was already 200, as `data: {"error": {...}}`. The parser turns that into an `error` event and keeps going; it never throws. `message`, `errorType` (the provider's `type`) and `code` are included when the server sent them:
@@ -214,7 +218,7 @@ All event, option and helper types are exported. `decoder` is typed as `StreamDe
 - **Errors are events, not exceptions.** A mid-stream `data: {"error": ...}` becomes an `error` event (see "Errors in the stream"), but `event: error` lines are ignored, and the parser does not stop after an error or after `[DONE]`.
 - **Shape checks are shallow.** The OpenAI parser reads the fields it needs and ignores wrongly typed ones. The Anthropic parser checks only for an object with a string `type`.
 - **Provider coverage.** The parsers handle the OpenAI chat completions and Anthropic Messages stream formats. They do not cover the OpenAI Responses API stream, Gemini's native format, or reasoning-specific fields beyond what the types list. OpenAI-compatible servers that deviate from the format may not parse.
-- **Unaudited against live APIs.** The tests use hand-written fixtures that follow the documented formats, not recorded real streams.
+- **Unaudited against live APIs.** The tests use hand-written fixtures that follow the documented formats (and, for Gemini, a chunk quoted in a public bug report), not recorded real streams.
 
 ## Development
 
