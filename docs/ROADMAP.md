@@ -1,6 +1,6 @@
 # Roadmap
 
-A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.1.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
+A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.2.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 
 ## Known gaps
 
-- The Anthropic parser has no equivalent of the OpenAI `error` and `finish` events. Anthropic's wire format already carries richer `type` values, but this package does not yet turn a mid-stream error or a stop reason into a first-class event.
+- The Anthropic parser has no equivalent of the OpenAI `error` and `finish` events. Its `error` event and `message_delta.delta.stop_reason` are typed and passed through as the API sends them, but this package does not yet turn them into normalized events.
 - Callers still have to thread `buf` and `decoder` themselves.
 - Very long lines still pay some string-concatenation overhead, though buffering is linear and bounded by `maxLineLength`. That is accepted for now.
 - Extra OpenAI choices (`n > 1`) are dropped silently (documented: choice 0 only).

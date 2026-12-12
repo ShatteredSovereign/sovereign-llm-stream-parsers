@@ -69,3 +69,17 @@ export function anthropicText(chunk: Uint8Array): string {
     .map((e) => (e.type === "content_block_delta" && e.delta.type === "text_delta" ? e.delta.text : ""))
     .join("");
 }
+
+/** The README's recommended handler: known events, a `default` for the rest (`ping` is one of the known ones). */
+export function anthropicStop(evt: AnthropicSseEvent): string | undefined {
+  switch (evt.type) {
+    case "message_delta":
+      return evt.delta?.stop_reason ?? undefined;
+    case "error":
+      throw new Error(evt.error?.message ?? "stream error");
+    case "ping":
+      return undefined;
+    default:
+      return undefined;
+  }
+}

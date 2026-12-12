@@ -17,9 +17,12 @@ export type {
 export { flushOpenAiSse, parseOpenAiSseChunk } from "./openai.js";
 export type {
   AnthropicBlockType,
+  AnthropicContentBlock,
   AnthropicDelta,
+  AnthropicMessageDelta,
   AnthropicSseEvent,
   AnthropicStartUsage,
+  KnownAnthropicBlockType,
 } from "./anthropic.js";
 export { flushAnthropicSse, parseAnthropicSseChunk, parseAnthropicSseLine } from "./anthropic.js";
 export type { AccumulatedToolCall } from "./toolCalls.js";

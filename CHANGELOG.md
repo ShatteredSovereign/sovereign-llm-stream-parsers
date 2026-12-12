@@ -4,6 +4,18 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- Anthropic: `{ type: "ping" }` is now a member of `AnthropicSseEvent`. The API sends `ping` in ordinary streams, and the parser always yielded it, but the type did not list it, so a consumer's `switch` could not name it and a `never` check at the end of one threw on a normal stream.
+- Anthropic types: `AnthropicContentBlock` (the `content_block` of `content_block_start`, now with `text`, `thinking`, `signature` and an `unknown` index signature for the rest), `AnthropicMessageDelta` and `KnownAnthropicBlockType`; the `citations_delta` delta; and the `server_tool_use` and `web_search_tool_result` block types.
+
+### Changed
+
+- **Type-level behavior change:** `AnthropicSseEvent` gains `ping`, so an exhaustive `switch` over `type` needs a new case (or, better, a `default`). `AnthropicBlockType` now also accepts any other string, because the API adds block types over time. `message_delta.delta.stop_reason` is typed `string | null`. Runtime behavior is unchanged.
+- README: the Anthropic section now says to write a `default` branch, and shows the error and stop reason fields.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added

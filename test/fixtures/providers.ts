@@ -23,9 +23,8 @@ function frame(payload: unknown, eventName?: string): string {
 }
 
 /** An Anthropic transcript: every event is framed with its own `event:` line, as the API does. */
-function anthropic(name: string, events: ({ type: string } & Record<string, unknown>)[]): Fixture<AnthropicSseEvent> {
-  // The event union does not yet list every shape the API sends (ping, block `text`, server tools), so the fixture is typed loosely.
-  return { name, text: events.map((e) => frame(e, e.type)).join(""), expected: events as unknown as AnthropicSseEvent[] };
+function anthropic(name: string, events: AnthropicSseEvent[]): Fixture<AnthropicSseEvent> {
+  return { name, text: events.map((e) => frame(e, e.type)).join(""), expected: events };
 }
 
 /** A `chat.completion.chunk` carrying one choice. */
