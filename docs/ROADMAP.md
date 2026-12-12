@@ -1,6 +1,6 @@
 # Roadmap
 
-A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.2.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
+A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.3.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
 
 ## Architecture
 
@@ -34,8 +34,8 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 - The Anthropic parser has no equivalent of the OpenAI `error` and `finish` events. Its `error` event and `message_delta.delta.stop_reason` are typed and passed through as the API sends them, but this package does not yet turn them into normalized events.
 - Callers still have to thread `buf` and `decoder` themselves.
 - Very long lines still pay some string-concatenation overhead, though buffering is linear and bounded by `maxLineLength`. That is accepted for now.
-- Extra OpenAI choices (`n > 1`) are dropped silently (documented: choice 0 only).
-- A tool-call delta with a missing `index` is read as index 0 and can overwrite a real index-0 call.
+- Extra OpenAI choices (`n > 1`) are dropped, and reported per line as `"non-primary-choice"`; they are not demultiplexed.
+- The placement of tool-call deltas that have no `index` is a heuristic (new id or second name starts a call). A server that sends no index and reuses one id for two calls cannot be told apart.
 - Tests use hand-written fixtures, not recorded live streams.
 
 ## Deferred
@@ -43,8 +43,7 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 - **Anthropic error and finish events**, with the same skip-or-event discipline as the OpenAI side.
 - **A stateful helper** (`createOpenAiParser()` / `createAnthropicParser()` with `push`/`flush`), and optionally a `TransformStream`, that hides `buf` and `decoder`. The pure functions stay.
 - **`accumulateAnthropicToolUse`**, concatenating `partial_json` by block index. The README already tells people to do this by hand.
-- **Tighten the missing-`index` fallback** so a typeless tool-call delta cannot overwrite a real index-0 call.
-- **Report or demultiplex `n > 1` choices**, at least through a skip hook, instead of silent data loss.
+- **Demultiplex `n > 1` choices.** They are reported now, not yet delivered.
 - **Optional stop-at-`[DONE]`**, with a skip reason for trailing events. The official OpenAI SDK stops; this parser does not.
 - **OpenAI Responses API**, `reasoning_content` / refusal fields, and Gemini. Look at llm-sse before inventing a third event union.
 - **Opt-in join of multi-line SSE `data:` fields.** Default off, so current behaviour stays stable.

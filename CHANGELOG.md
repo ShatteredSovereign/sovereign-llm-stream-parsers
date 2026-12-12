@@ -4,6 +4,24 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Fixed
+
+- OpenAI-compatible tool calls without an `index` no longer overwrite each other. Gemini's OpenAI-compatible endpoint sends each function call whole, with an id and no `index` (openai/openai-python#2806); the parser read every such call as index 0, so two parallel calls became one entry with the second id, the second name and the two argument strings joined (`{"a":1}{"b":2}`). A delta without a numeric `index` now carries `indexMissing: true`, and `accumulateToolCallDelta` places it by id and name: a new id starts a call, a repeated id continues it, a second name without ids starts a call, and a bare fragment continues the latest call.
+- With `n > 1`, the parser read `choices[0]` of every chunk, but OpenAI streams the other choices as entries with a higher `index`, often one per chunk, so their text and finish reasons were mixed into choice 0. Only the choice whose `index` is 0 (or that has no numeric `index`) is read now.
+
+### Added
+
+- `SseToolCallDelta.indexMissing`: `true` when the stream carried no numeric `index` for the delta. Absent otherwise.
+- Skip reason `"non-primary-choice"`, reported once per line that carried a choice other than choice 0.
+- A Gemini parallel tool call fixture, and tests for both fixes.
+
+### Changed
+
+- **Behavior change:** a tool call whose `index` is a string or `null` used to be indistinguishable from index 0; the event now has `indexMissing: true`. `index` is still 0, so code that ignores the new field behaves as before for a single call.
+- **Behavior change:** a line whose first `choices` entry has `index` other than 0 is no longer read as choice 0, and a line with several choices is reported through `onSkippedLine`. `SkipReason` gains a member, so an exhaustive `switch` over it needs a new case.
+
 ## [0.2.0] - 2026-12-12
 
 ### Added

@@ -78,7 +78,7 @@ Events (`SseEvent`):
 | `done` | none |
 | `error` | `message?`, `errorType?`, `code?` |
 
-Numbers from the stream are treated as untrusted. Token counts are whole numbers from 0 to `Number.MAX_SAFE_INTEGER`: negatives become 0, fractions round down, and a value that is not a finite number (such as `1e309`) is read as 0 (or left out, for the optional cache counts). A `tool_calls` entry whose `index` is a number but not a non-negative whole number is skipped and reported through `onSkippedLine` with the reason `"invalid-tool-call-index"`; the other entries of that line still parse. A missing or non-numeric `index` is still read as 0.
+Numbers from the stream are treated as untrusted. Token counts are whole numbers from 0 to `Number.MAX_SAFE_INTEGER`: negatives become 0, fractions round down, and a value that is not a finite number (such as `1e309`) is read as 0 (or left out, for the optional cache counts). A `tool_calls` entry whose `index` is a number but not a non-negative whole number is skipped and reported through `onSkippedLine` with the reason `"invalid-tool-call-index"`; the other entries of that line still parse. A missing or non-numeric `index` is reported as 0 with `indexMissing: true` on the event; see "Tool calls".
 
 Any server that speaks the same wire format should work (many gateways and local servers do). `cachedTokens` and `cacheWriteTokens` come from `usage.prompt_tokens_details.cached_tokens` and `.cache_write_tokens` when the server sends them.
 
@@ -94,7 +94,7 @@ Flush returns an empty array when the stream ended cleanly. Do not reuse `buf` o
 
 ## Why the model stopped
 
-The `finish_reason` of `choices[0]` becomes a `finish` event with the reason as the server sent it: `"stop"`, `"length"`, `"tool_calls"`, `"content_filter"` or `"function_call"` for OpenAI, and whatever else a compatible server uses. A `null` or empty reason produces no event. Check it before you trust the output: `"length"` means the answer was cut off (tool call `arguments` may be incomplete JSON), and `"content_filter"` means content was withheld. A `finish` event is not the end of the stream; a usage chunk and `[DONE]` usually follow.
+The `finish_reason` of choice 0 becomes a `finish` event with the reason as the server sent it: `"stop"`, `"length"`, `"tool_calls"`, `"content_filter"` or `"function_call"` for OpenAI, and whatever else a compatible server uses. A `null` or empty reason produces no event. Check it before you trust the output: `"length"` means the answer was cut off (tool call `arguments` may be incomplete JSON), and `"content_filter"` means content was withheld. A `finish` event is not the end of the stream; a usage chunk and `[DONE]` usually follow.
 
 Within one chunk, events are always ordered: text and tool calls, then `finish`, then `usage`, then `error`.
 
@@ -122,7 +122,7 @@ parseOpenAiSseChunk(chunk, buf, decoder, {
 });
 ```
 
-`reason` is `"invalid-json"`, `"not-an-object"`, `"missing-type"` (Anthropic only), `"invalid-tool-call-index"` (OpenAI only, for one entry of a line) or `"line-too-long"` (see "Line length limit"). Blank lines, comments, `event:` lines and `[DONE]` are not reported. An exception thrown by the callback propagates to the caller.
+`reason` is `"invalid-json"`, `"not-an-object"`, `"missing-type"` (Anthropic only), `"invalid-tool-call-index"` (OpenAI only, for one entry of a line), `"non-primary-choice"` (OpenAI only, once per line) or `"line-too-long"` (see "Line length limit"). Blank lines, comments, `event:` lines and `[DONE]` are not reported. An exception thrown by the callback propagates to the caller.
 
 ## Line length limit
 
@@ -158,6 +158,8 @@ for (const call of calls.values()) {
   console.log(call.id, call.name, args);
 }
 ```
+
+Some servers send no `index` at all. Gemini's OpenAI-compatible endpoint is one: it sends each function call whole, in its own chunk, with an id such as `function-call-123` and no `index`. Such a delta has `indexMissing: true`, and `accumulateToolCallDelta` places it by id and name instead: a new id (or, without ids, a second name) starts a new call, a repeated id continues that call, and a fragment with neither continues the latest call. The map keys are then 0, 1, 2 in order of arrival. If you key calls by `evt.index` yourself, check `indexMissing` first.
 
 `arguments` is the concatenated raw string and is never parsed for you. Models can emit invalid JSON, so wrap `JSON.parse` in a `try`/`catch`.
 
@@ -229,7 +231,7 @@ All event, option and helper types are exported. `decoder` is typed as `StreamDe
 ## Limitations
 
 - **Not a general SSE client.** It reads `data:` lines only. It ignores `event:`, `id:` and `retry:` fields, and it does not join multi-line `data:` events, reconnect, or handle HTTP errors or retries.
-- **Choice 0 only.** The OpenAI parser reads `choices[0]`, including its `finish_reason`. Streams requested with `n > 1` are not demultiplexed.
+- **Choice 0 only.** The OpenAI parser reads the choice whose `index` is 0 (or that has no numeric `index`), including its `finish_reason`. Other choices of a stream requested with `n > 1` are dropped, and each line that had one is reported through `onSkippedLine` as `"non-primary-choice"`. They are not demultiplexed.
 - **Skipping, not failing.** Malformed `data:` lines, and lines longer than `maxLineLength`, are dropped. They are reported only if you pass `onSkippedLine`.
 - **Errors are events, not exceptions.** A mid-stream `data: {"error": ...}` becomes an `error` event (see "Errors in the stream"), but `event: error` lines are ignored, and the parser does not stop after an error or after `[DONE]`.
 - **Shape checks are shallow.** The OpenAI parser reads the fields it needs and ignores wrongly typed ones. The Anthropic parser checks only for an object with a string `type`.
