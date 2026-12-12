@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-12
+
+### Added
+
+- `accumulateAnthropicToolUse(map, event)` and the `AccumulatedAnthropicToolUse` type: rebuilds `tool_use` and `server_tool_use` inputs from `content_block_start`, `input_json_delta` and `content_block_stop` events, one entry per block `index`, with `complete` and `serverTool` flags. The input stays a raw JSON string. Until now the README told callers to do this by hand. Indexes, ids, names and fragments from the stream are checked before use.
+
 ## [0.3.0] - 2026-12-12
 
 ### Fixed
