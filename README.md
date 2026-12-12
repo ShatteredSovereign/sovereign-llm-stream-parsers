@@ -195,7 +195,23 @@ for await (const chunk of res.body!) {
 const tail = flushAnthropicSse(buf, decoder); // events left in the buffer, if any
 ```
 
-Events are the JSON objects from the stream, typed as `AnthropicSseEvent`: `message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop` and `error`. The parser checks only that the JSON is an object with a string `type`. It does not validate the rest of the shape, and event types it does not list are passed through at runtime.
+Events are the JSON objects from the stream, typed as `AnthropicSseEvent`: `message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop`, `ping` and `error`. The parser checks only that the JSON is an object with a string `type`. It does not validate the rest of the shape.
+
+**Always write a `default` branch.** The API sends `ping` events at any point in a stream and may add event types, content block types and delta types. Anything the union does not list is passed through at runtime. Handle the events you care about and ignore the rest; do not end a `switch` with a check that the remaining type is `never`, because that makes a harmless new event throw in the middle of a stream.
+
+```ts
+switch (evt.type) {
+  case "content_block_delta":
+    if (evt.delta.type === "text_delta") process.stdout.write(evt.delta.text);
+    break;
+  case "error":
+    throw new Error(evt.error?.message ?? "the stream reported an error");
+  default:
+    break; // ping, message_stop, and event types added later
+}
+```
+
+A mid-stream failure is an `error` event, for example `{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}`, and the stop reason is `delta.stop_reason` of the `message_delta` event (`"end_turn"`, `"max_tokens"`, `"tool_use"`, ...). A stream that ends without `message_stop` is incomplete.
 
 Anthropic tool use arrives as a `content_block_start` with `content_block.type === "tool_use"` followed by `input_json_delta` events. `accumulateToolCallDelta` is for OpenAI-style deltas only, so for Anthropic, concatenate `delta.partial_json` per block `index` yourself. `test/stream-edge-cases.test.ts` has a worked example.
 
