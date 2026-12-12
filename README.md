@@ -246,6 +246,17 @@ for (const block of blocks.values()) {
 
 All event, option and helper types are exported. `decoder` is typed as `StreamDecoder`, the part of `TextDecoder` that is used. Every export has TSDoc.
 
+## Provider notes
+
+What each provider's stream looks like, as far as the fixtures in `test/fixtures/providers.ts` cover it. The fixtures are rebuilt from provider documentation and public bug reports, not recorded from live calls, so treat this as a guide and check a real stream before relying on a detail.
+
+| Provider | What to expect |
+| --- | --- |
+| OpenAI | Text and tool call deltas, a `finish` event, then (with `stream_options.include_usage`) one `usage` chunk with empty `choices`, then `[DONE]`. |
+| xAI (chat completions) | `usage` on every chunk, with running totals: keep the latest. `reasoning_content` deltas are not turned into events, so a chunk with only reasoning yields nothing. A tool call arrives whole in one chunk. xAI's documentation calls this endpoint legacy; the Responses API stream it prefers is not parsed here. |
+| Gemini (OpenAI-compatible endpoint) | Tool calls have no `index`, so the events carry `indexMissing: true` and `accumulateToolCallDelta` places them by id. A function call is followed by `finish_reason: "stop"`, not `"tool_calls"`: decide whether to run tools by whether any call was accumulated, not by the reason. Gemini's native `streamGenerateContent` format is not parsed. |
+| Anthropic | `ping` events anywhere, an `error` event (for example `overloaded_error`) in place of the rest of the stream, and no `[DONE]`: the stream ends after `message_stop`. |
+
 ## Limitations
 
 - **Not a general SSE client.** It reads `data:` lines only. It ignores `event:`, `id:` and `retry:` fields, and it does not join multi-line `data:` events, reconnect, or handle HTTP errors or retries.

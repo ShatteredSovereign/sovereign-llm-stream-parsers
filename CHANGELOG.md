@@ -4,6 +4,12 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-12
+
+### Changed
+
+- README: a "Provider notes" section summarizing the stream quirks the fixtures cover (xAI repeated usage and dropped reasoning, Gemini's missing tool call `index` and `stop` after a function call, Anthropic's `ping` and `error` events), with the caveat that the fixtures are not recorded live streams. Documentation only.
+
 ## [0.4.0] - 2026-12-12
 
 ### Added
