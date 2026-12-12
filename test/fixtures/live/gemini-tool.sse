@@ -1,0 +1,6 @@
+data: {"choices":[{"delta":{"role":"assistant","tool_calls":[{"extra_content":{"google":{"thought_signature":"EqQBCqEBAVjVB3tRxbumG71oVbopYez5Ka5OvWZUs/qCnnm2fLS9whrvi51MeEEjRrS+h/NWqB2CkvJVMhdwwrIdPNE/Ylli4te/uDNJTNmYp6Q0SKa2GNbs/F5Jtz5stGsDh3wkVGfx9Sgm3OZCMtwsgO52ayk5uQZ/OphhjEjUZNPu5aSLLXmICOQGXib0v1fh8+YPftO3ryYLtkDifS4HpWhl13E="}},"function":{"arguments":"{\"city\":\"Paris\"}","name":"get_weather"},"id":"call_2084350987086753487","type":"function"}]},"index":0}],"created":1797114235,"id":"eskda9akKfHV_PUPhoiisQY","model":"gemini-3.5-flash-lite","object":"chat.completion.chunk"}
+
+data: {"choices":[{"delta":{"role":"assistant"},"finish_reason":"stop","index":0}],"created":1797114235,"id":"eskda9akKfHV_PUPhoiisQY","model":"gemini-3.5-flash-lite","object":"chat.completion.chunk"}
+
+data: [DONE]
+
