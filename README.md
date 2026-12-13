@@ -249,6 +249,8 @@ for (const block of blocks.values()) {
 - `accumulateToolCallDelta(map, delta)` returns the updated `AccumulatedToolCall`
 - `accumulateAnthropicToolUse(map, event)` returns the updated `AccumulatedAnthropicToolUse`, or `undefined` for an event that is not about a tool block
 
+- `buildFeedbackReport(input, context)`, `feedbackUrl(report)`, `redactText(text)` and `detectContext(name, version)` build a redacted bug report or feature request and its pre-filled GitHub link; see "Report a bug or request a feature"
+
 All event, option and helper types are exported. `decoder` is typed as `StreamDecoder`, the part of `TextDecoder` that is used. Every export has TSDoc.
 
 ## Provider notes
@@ -272,6 +274,20 @@ What each provider's stream looks like, as far as the fixtures cover it. `test/f
 - **Provider coverage.** The parsers handle the OpenAI chat completions and Anthropic Messages stream formats. They do not cover the OpenAI Responses API stream, Gemini's native format, or reasoning-specific fields beyond what the types list. OpenAI-compatible servers that deviate from the format may not parse.
 - **Partly checked against live APIs.** Besides hand-written fixtures that follow the documented formats, the tests replay streams recorded from the live Anthropic, Gemini (OpenAI-compatible), OpenAI and xAI APIs on 2026-12-12. Providers change their streams; a recording shows what one model sent on one day.
 - **Gemini thought signatures are not surfaced.** `extra_content` on a Gemini tool call is dropped, including the `thought_signature` that Gemini 3 asks you to send back with the call on the next turn.
+
+## Report a bug or request a feature
+
+```sh
+npx sovereign-llm-stream-parsers feedback
+```
+
+If the package is not installed in the current project, run `npx github:ShatteredSovereign/sovereign-llm-stream-parsers feedback` instead.
+
+It asks what went wrong (or what you would like), drafts the issue with your package, Node.js and operating system versions, and opens a pre-filled GitHub issue. You read it, edit it and submit it from your own GitHub account. The tool sends nothing itself: no telemetry, no server and no token.
+
+Before the draft is shown, home-directory paths, API keys and tokens, e-mail addresses and environment-variable values are removed. That is pattern matching, so it can miss an unusual secret: read the draft before you submit it.
+
+Useful options: `--bug` or `--feature`, `--title`, `--message`, `--error-file <path>` (attach a log), `--out <path>` (save the full text), `--no-open` (print the link only) and `--help`. In code, `buildFeedbackReport()` and `feedbackUrl()` do the same job and return the link without opening anything.
 
 ## Development
 

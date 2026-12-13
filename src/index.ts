@@ -29,3 +29,15 @@ export type { AccumulatedAnthropicToolUse } from "./anthropicToolUse.js";
 export { accumulateAnthropicToolUse } from "./anthropicToolUse.js";
 export type { AccumulatedToolCall } from "./toolCalls.js";
 export { accumulateToolCallDelta } from "./toolCalls.js";
+
+export { buildFeedbackReport, detectContext, feedbackUrl, redactText } from "./feedback.js";
+export type {
+  FeedbackContext,
+  FeedbackField,
+  FeedbackInput,
+  FeedbackKind,
+  FeedbackLink,
+  FeedbackReport,
+  FeedbackUrlOptions,
+  RedactOptions,
+} from "./feedback.js";
