@@ -6,6 +6,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- `npx sovereign-llm-stream-parsers feedback`: drafts a bug report or feature request, with versions attached and home paths, keys, tokens, e-mail addresses and environment values removed, and opens a pre-filled GitHub issue for the user to review and submit. It sends nothing itself. The same is available in code as `buildFeedbackReport()`, `feedbackUrl()` and `redactText()`. The issue forms gained a link to it and an optional version field on feature requests. The package now has a `bin` entry that does only this.
 - Tests that replay streams recorded from the live Anthropic Messages API (`claude-haiku-5-5`), Gemini's OpenAI-compatible endpoint (`gemini-3.5-flash-lite`), OpenAI chat completions (`gpt-6-luna`) and xAI chat completions (`grok-4.3`) on 2026-12-12: text, one tool call and three parallel tool calls, under every two-way split, one byte at a time and in random chunks (`test/fixtures/live/`).
 
 ### Changed
