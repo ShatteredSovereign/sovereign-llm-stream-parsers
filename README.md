@@ -43,7 +43,7 @@ const res = await fetch("https://api.openai.com/v1/chat/completions", {
     Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
   },
   body: JSON.stringify({
-    model: "gpt-6-luna", // use any current model id
+    model: process.env.OPENAI_MODEL, // a model id your account can use now; list them with GET https://api.openai.com/v1/models
     stream: true,
     stream_options: { include_usage: true },
     messages: [{ role: "user", content: "Say hello." }],
@@ -180,7 +180,7 @@ const res = await fetch("https://api.anthropic.com/v1/messages", {
     "anthropic-version": "2023-06-01",
   },
   body: JSON.stringify({
-    model: "claude-haiku-5-5", // use any current model id
+    model: process.env.ANTHROPIC_MODEL, // a model id your account can use now; list them with GET https://api.anthropic.com/v1/models
     max_tokens: 256,
     stream: true,
     messages: [{ role: "user", content: "Say hello." }],

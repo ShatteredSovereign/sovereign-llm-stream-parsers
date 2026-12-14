@@ -11,6 +11,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- README and smoke script: no model id is typed any more. The OpenAI and Anthropic examples read the model from `OPENAI_MODEL` / `ANTHROPIC_MODEL` and point at each provider's model-list endpoint, so a retired id cannot sit in the docs again (the Anthropic example had called a retired model). The smoke scenario's canned payloads use a synthetic `smoke-fixture-model` label: it is replayed data, never sent to a provider.
 - README: the OpenAI and Anthropic examples check `res.ok` before reading the stream. Run as written, the Anthropic example called a model retired on 2026-06-15, got a 404 JSON body, parsed it to no events and exited 0 with no output. Both now use current model ids.
 - README: the `maxLineLength` options example is typed as `ParseOptions`; under `strict` its untyped callback parameter failed with TS7031.
 - README: notes that `for await` over `res.body` needs `@types/node` or `DOM.AsyncIterable`, that live Gemini tool call ids look like `call_<digits>`, that Gemini 3 `thought_signature` is not surfaced, and which provider notes rest on live recordings.
