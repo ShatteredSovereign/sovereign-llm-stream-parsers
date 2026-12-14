@@ -33,8 +33,23 @@ const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
 
 ## OpenAI-compatible streams
 
+The examples use `OPENAI_MODEL` or `ANTHROPIC_MODEL` when that variable is set; when it is not, they ask the provider which models your account can use and pick one, so no model id is written into this README.
+
 ```ts
 import { flushOpenAiSse, parseOpenAiSseChunk } from "sovereign-llm-stream-parsers";
+
+// Model: OPENAI_MODEL if set; otherwise the first "mini" model your account lists.
+let model = process.env.OPENAI_MODEL;
+if (!model) {
+  const list = await fetch("https://api.openai.com/v1/models", {
+    headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+  });
+  if (list.ok) {
+    const { data } = (await list.json()) as { data: { id: string }[] };
+    model = data.map((m) => m.id).find((id) => id.includes("mini"));
+  }
+}
+if (!model) throw new Error("No model found: set OPENAI_MODEL to a model id your account can use.");
 
 const res = await fetch("https://api.openai.com/v1/chat/completions", {
   method: "POST",
@@ -43,7 +58,7 @@ const res = await fetch("https://api.openai.com/v1/chat/completions", {
     Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
   },
   body: JSON.stringify({
-    model: process.env.OPENAI_MODEL, // a model id your account can use now; list them with GET https://api.openai.com/v1/models
+    model,
     stream: true,
     stream_options: { include_usage: true },
     messages: [{ role: "user", content: "Say hello." }],
@@ -172,6 +187,22 @@ Some servers send no `index` at all. Gemini's OpenAI-compatible endpoint is one:
 ```ts
 import { flushAnthropicSse, parseAnthropicSseChunk } from "sovereign-llm-stream-parsers";
 
+// Model: ANTHROPIC_MODEL if set; otherwise the first "haiku" model your account lists.
+let model = process.env.ANTHROPIC_MODEL;
+if (!model) {
+  const list = await fetch("https://api.anthropic.com/v1/models", {
+    headers: {
+      "x-api-key": process.env.ANTHROPIC_API_KEY!,
+      "anthropic-version": "2023-06-01",
+    },
+  });
+  if (list.ok) {
+    const { data } = (await list.json()) as { data: { id: string }[] };
+    model = data.map((m) => m.id).find((id) => id.includes("haiku"));
+  }
+}
+if (!model) throw new Error("No model found: set ANTHROPIC_MODEL to a model id your account can use.");
+
 const res = await fetch("https://api.anthropic.com/v1/messages", {
   method: "POST",
   headers: {
@@ -180,7 +211,7 @@ const res = await fetch("https://api.anthropic.com/v1/messages", {
     "anthropic-version": "2023-06-01",
   },
   body: JSON.stringify({
-    model: process.env.ANTHROPIC_MODEL, // a model id your account can use now; list them with GET https://api.anthropic.com/v1/models
+    model,
     max_tokens: 256,
     stream: true,
     messages: [{ role: "user", content: "Say hello." }],

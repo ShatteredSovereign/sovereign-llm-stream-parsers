@@ -11,6 +11,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Changed
 
+- README: when `OPENAI_MODEL` / `ANTHROPIC_MODEL` is not set, the examples now ask the provider's model list (`/v1/models`) for a current model instead of sending no model, and throw an error naming the variable if that finds none. As first written, the examples sent no model when the variable was unset, and Anthropic answered HTTP 400.
 - README and smoke script: no model id is typed any more. The OpenAI and Anthropic examples read the model from `OPENAI_MODEL` / `ANTHROPIC_MODEL` and point at each provider's model-list endpoint, so a retired id cannot sit in the docs again (the Anthropic example had called a retired model). The smoke scenario's canned payloads use a synthetic `smoke-fixture-model` label: it is replayed data, never sent to a provider.
 - README: the OpenAI and Anthropic examples check `res.ok` before reading the stream. Run as written, the Anthropic example called a model retired on 2026-06-15, got a 404 JSON body, parsed it to no events and exited 0 with no output. Both now use current model ids.
 - README: the `maxLineLength` options example is typed as `ParseOptions`; under `strict` its untyped callback parameter failed with TS7031.
