@@ -38,7 +38,8 @@ The examples use `OPENAI_MODEL` or `ANTHROPIC_MODEL` when that variable is set; 
 ```ts
 import { flushOpenAiSse, parseOpenAiSseChunk } from "sovereign-llm-stream-parsers";
 
-// Model: OPENAI_MODEL if set; otherwise the first "mini" model your account lists.
+// Model: OPENAI_MODEL if set; otherwise a "mini" chat model from your account's list
+// (the list also has mini transcription, speech, audio and realtime models).
 let model = process.env.OPENAI_MODEL;
 if (!model) {
   const list = await fetch("https://api.openai.com/v1/models", {
@@ -46,7 +47,8 @@ if (!model) {
   });
   if (list.ok) {
     const { data } = (await list.json()) as { data: { id: string }[] };
-    model = data.map((m) => m.id).find((id) => id.includes("mini"));
+    const notChat = ["realtime", "transcribe", "tts", "audio", "image", "embedding", "moderation", "search", "live"];
+    model = data.map((m) => m.id).find((id) => id.includes("mini") && !notChat.some((word) => id.includes(word)));
   }
 }
 if (!model) throw new Error("No model found: set OPENAI_MODEL to a model id your account can use.");
