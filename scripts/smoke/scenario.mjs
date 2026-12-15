@@ -20,13 +20,20 @@ import {
 
 const enc = new TextEncoder();
 
+/**
+ * The `model` field of the canned payloads below. It is a label inside replayed data, never sent to a provider, so it
+ * is not a real model id: a real id here goes stale (claude-sonnet-4-20250514 was retired on 2026-06-15) and reads as
+ * a model to call.
+ */
+const FIXTURE_MODEL = "smoke-fixture-model";
+
 /** One OpenAI chat.completion.chunk line, with the fields real servers send. */
 function openAiChunk(delta, extra = {}) {
   return `data: ${JSON.stringify({
     id: "chatcmpl-smoke",
     object: "chat.completion.chunk",
     created: 1764979200,
-    model: "gpt-4o-mini-2024-07-18",
+    model: FIXTURE_MODEL,
     system_fingerprint: "fp_smoke",
     choices: delta === null ? [] : [{ index: 0, delta, logprobs: null, finish_reason: extra.finish ?? null }],
     usage: extra.usage ?? null,
@@ -75,7 +82,7 @@ const ANTHROPIC = [
       type: "message",
       role: "assistant",
       content: [],
-      model: "claude-sonnet-4-20250514",
+      model: FIXTURE_MODEL,
       stop_reason: null,
       stop_sequence: null,
       usage: { input_tokens: 25, cache_read_input_tokens: 0, output_tokens: 1 },
