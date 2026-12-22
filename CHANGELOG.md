@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - `iterateStream(source, parser, options?)`: an async generator of parsed events over a `ReadableStream` (such as a `fetch` response body), an async iterable or an iterable of byte or string chunks. It reads lazily, flushes at the end of the input, and when the consumer stops early it cancels a `ReadableStream` and releases its lock, or calls `return()` on an iterable. A source error is rethrown and the lock released.
