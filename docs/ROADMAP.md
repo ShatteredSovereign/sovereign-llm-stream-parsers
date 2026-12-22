@@ -1,6 +1,6 @@
 # Roadmap
 
-A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.4.0`, unpublished and untagged; the changelog stays under `[Unreleased]` until a release is decided.
+A map of what is in the tree, what is known to be missing, and what is worth doing next. It is a working list, not a promise of order or scope. The package is at version `0.4.2` on npm, and `v0.4.2` has a GitHub Release. Changes since then are listed under `[Unreleased]` in the changelog.
 
 ## Architecture
 
@@ -17,8 +17,10 @@ A small, zero-runtime-dependency TypeScript package that turns raw SSE bytes int
 | `src/anthropic.ts` | Anthropic events; the shape check is an object with a string `type`, then a type assertion. |
 | `src/toolCalls.ts` | `accumulateToolCallDelta` for OpenAI-style fragments, keyed by `index`, or placed by id and name when the server sends none. |
 | `src/anthropicToolUse.ts` | `accumulateAnthropicToolUse`: `tool_use` and `server_tool_use` inputs rebuilt from block events, keyed by block `index`. |
+| `src/adapters.ts` | `iterateStream` and `createParserTransformStream`: feed a `ReadableStream` or an iterable through a parser pair, holding `buf` and the decoder. |
+| `src/partialJson.ts` | `parsePartialJson`: iterative, depth- and size-capped reader for incomplete JSON. |
 
-Callers thread `buf` and `decoder` through every call. That contract is easy to get wrong; a stateful helper could hide it without removing the pure functions.
+The chunk functions leave `buf` and `decoder` to the caller. `iterateStream` and `createParserTransformStream` hold both for callers who read a stream.
 
 ## What is covered
 
@@ -33,30 +35,28 @@ Callers thread `buf` and `decoder` through every call. That contract is easy to 
 ## Known gaps
 
 - The Anthropic parser has no equivalent of the OpenAI `error` and `finish` events. Its `error` event and `message_delta.delta.stop_reason` are typed and passed through as the API sends them, but this package does not yet turn them into normalized events.
-- Callers still have to thread `buf` and `decoder` themselves.
+- Callers of the chunk functions still thread `buf` and `decoder` themselves; the stream adapters do it for them.
 - Very long lines still pay some string-concatenation overhead, though buffering is linear and bounded by `maxLineLength`. That is accepted for now.
 - Extra OpenAI choices (`n > 1`) are dropped, and reported per line as `"non-primary-choice"`; they are not demultiplexed.
 - The placement of tool-call deltas that have no `index` is a heuristic (new id or second name starts a call). A server that sends no index and reuses one id for two calls cannot be told apart.
-- Tests use hand-written fixtures, not recorded live streams.
 
 ## Deferred
 
 - **Anthropic error and finish events**, with the same skip-or-event discipline as the OpenAI side.
-- **A stateful helper** (`createOpenAiParser()` / `createAnthropicParser()` with `push`/`flush`), and optionally a `TransformStream`, that hides `buf` and `decoder`. The pure functions stay.
+- **A push-style stateful parser object** (`push`/`flush`), if callers want one besides the stream adapters. The pure functions stay.
 - **Demultiplex `n > 1` choices.** They are reported now, not yet delivered.
 - **Optional stop-at-`[DONE]`**, with a skip reason for trailing events. The official OpenAI SDK stops; this parser does not.
 - **OpenAI Responses API**, `reasoning_content` / refusal fields, and Gemini. Look at llm-sse before inventing a third event union.
 - **Opt-in join of multi-line SSE `data:` fields.** Default off, so current behaviour stays stable.
-- **Recorded live-API fixtures.**
 - **A smaller CI matrix** (for example Node 22/24 on Ubuntu, plus one Node version on macOS and Windows) if nine jobs per push becomes a burden.
-- **Version bump, tag, release and npm publish**, when a release is decided.
+- **Version bump and npm publish** of the `[Unreleased]` changes, when a release is decided.
 
 ## Suggested order
 
 1. Anthropic mid-stream error and stop/finish surfacing, with tests for malformed payloads and chunk independence.
-2. The stateful parse helper, so a typical `fetch` loop no longer holds `buf` and a decoder by hand.
+2. The stateful parse helper, so a typical `fetch` loop no longer holds `buf` and a decoder by hand. Done as stream adapters: `iterateStream` and `createParserTransformStream`.
 3. `accumulateAnthropicToolUse`, and the missing-`index` overwrite gap.
 4. Decide whether choices past the first, and lines after `[DONE]`, should be skipped visibly.
-5. Only then consider Responses / reasoning / Gemini, and a release.
+5. Only then consider Responses / reasoning / Gemini.
 
 Each item should be its own branch and pull request, with tests for the worthwhile cases and honest docs.

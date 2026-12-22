@@ -12,6 +12,11 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 import {
   accumulateToolCallDelta,
+  anthropicSseParser,
+  createParserTransformStream,
+  iterateStream,
+  openAiSseParser,
+  parsePartialJson,
   flushAnthropicSse,
   flushOpenAiSse,
   parseAnthropicSseChunk,
@@ -357,6 +362,59 @@ async function readmeAnthropicLoop(url) {
   return events;
 }
 
+// Stream adapters and parsePartialJson, from the installed copy, over real HTTP.
+async function adapterChecks() {
+  await withSseServer(OPENAI_TOOLS, async (url) => {
+    const res = await fetch(url, { method: "POST" });
+    const calls = new Map();
+    const partials = [];
+    for await (const event of iterateStream(res.body, openAiSseParser)) {
+      if (event.type === "tool_call") {
+        const call = accumulateToolCallDelta(calls, event);
+        // Empty arguments (a call that has only announced its id) are not JSON yet, and parsePartialJson says so.
+        if (call.arguments !== "") partials.push(parsePartialJson(call.arguments));
+      }
+    }
+    const rebuilt = [...calls.values()].map((c) => ({ id: c.id, name: c.name, arguments: JSON.parse(c.arguments) }));
+    assert.deepEqual(rebuilt, EXPECTED_OPENAI_TOOLS.calls);
+    // Every prefix-so-far parsed without throwing, and the last snapshot of each call is complete.
+    assert.ok(partials.every((p) => p.ok));
+    assert.ok(partials.some((p) => p.ok && !p.complete));
+  });
+  console.log("ok   iterateStream over real HTTP, with parsePartialJson on tool-call arguments as they arrive");
+
+  await withSseServer(ANTHROPIC, async (url) => {
+    const res = await fetch(url, { method: "POST" });
+    const events = [];
+    const reader = res.body.pipeThrough(createParserTransformStream(anthropicSseParser)).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      events.push(value);
+    }
+    assert.deepEqual(anthropicSummary(events), EXPECTED_ANTHROPIC);
+  });
+  console.log("ok   createParserTransformStream over real HTTP (Anthropic)");
+
+  await withSseServer(OPENAI_TEXT, async (url) => {
+    const res = await fetch(url, { method: "POST" });
+    let seen = 0;
+    for await (const _event of iterateStream(res.body, openAiSseParser)) {
+      seen++;
+      break;
+    }
+    assert.equal(seen, 1);
+    assert.equal(res.body.locked, false);
+  });
+  console.log("ok   iterateStream releases the response body reader after an early break");
+
+  assert.deepEqual(parsePartialJson('{"city":"S'), { ok: true, value: { city: "S" }, complete: false });
+  assert.deepEqual(parsePartialJson("[".repeat(10000)), { ok: false });
+  assert.deepEqual(parsePartialJson('{"__proto__":{"x":1}}'), { ok: true, value: JSON.parse('{"__proto__":{"x":1}}'), complete: true });
+  assert.equal({}.x, undefined);
+  console.log("ok   parsePartialJson: partial value, deep nesting rejected, __proto__ kept as an own property");
+}
+
 let failed = 0;
 for (const [name, fn] of checks) {
   try {
@@ -379,6 +437,12 @@ for (const [name, body, loop, summary, expected] of [
     failed++;
     console.log(`FAIL ${name}\n${String(err?.stack ?? err)}`);
   }
+}
+try {
+  await adapterChecks();
+} catch (err) {
+  failed++;
+  console.log("FAIL stream adapters and parsePartialJson\n" + String(err?.stack ?? err));
 }
 // The feedback command, run from the installed copy: it must print a pre-filled link and send nothing.
 try {
