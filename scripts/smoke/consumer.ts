@@ -5,6 +5,12 @@
 import {
   accumulateAnthropicToolUse,
   accumulateToolCallDelta,
+  anthropicSseParser,
+  createParserTransformStream,
+  iterateStream,
+  openAiSseParser,
+  parsePartialJson,
+  type PartialJsonResult,
   flushAnthropicSse,
   flushOpenAiSse,
   parseAnthropicSseChunk,
@@ -91,4 +97,23 @@ export function anthropicToolInputs(events: AnthropicSseEvent[]): unknown[] {
   const blocks = new Map<number, AccumulatedAnthropicToolUse>();
   for (const evt of events) accumulateAnthropicToolUse(blocks, evt);
   return [...blocks.values()].filter((b) => b.complete && !b.serverTool).map((b) => JSON.parse(b.arguments || "{}") as unknown);
+}
+
+/** New in this release: stream adapters and partial JSON, typed against the installed declarations. */
+export async function adaptedText(res: Response): Promise<string> {
+  let text = "";
+  if (!res.body) return text;
+  for await (const event of iterateStream(res.body, openAiSseParser)) {
+    if (event.type === "text") text += event.content;
+  }
+  return text;
+}
+
+export function anthropicEvents(body: ReadableStream<Uint8Array>): ReadableStream<AnthropicSseEvent> {
+  return body.pipeThrough(createParserTransformStream(anthropicSseParser));
+}
+
+export function partialArguments(args: string): string {
+  const result: PartialJsonResult = parsePartialJson(args, { maxDepth: 32 });
+  return result.ok ? JSON.stringify(result.value) + (result.complete ? "" : " (partial)") : "(unreadable)";
 }

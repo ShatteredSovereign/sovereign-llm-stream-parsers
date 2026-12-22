@@ -9,6 +9,8 @@ Small, dependency-free parsers for the Server-Sent Events (SSE) streams that LLM
 - OpenAI-compatible chat completion streams (text, tool calls, finish reason, usage, errors, `[DONE]`)
 - Anthropic Messages API streams (typed events)
 - Tool-call accumulators for OpenAI-style deltas and Anthropic `tool_use` blocks
+- `iterateStream` and `createParserTransformStream`, which feed a `ReadableStream`, a `fetch` response body or an async iterable through either parser without threading `buf` and a decoder by hand
+- `parsePartialJson`, which reads tool-call arguments that are still arriving or were cut off
 
 The parsers are pure functions. They do no I/O and make no network requests, so you bring your own HTTP client. There are no runtime dependencies.
 
@@ -48,7 +50,7 @@ console.log([...calls.values()]); // [{ id: "call_1", name: "get_weather", argum
 
 ## Stress tested
 
-A seeded benchmark feeds 227,187 damaged streams (1-byte and random chunks, emoji and CJK cut in half, CRLF and lone-CR framing, connections that die mid-event, garbled events, tool-call arguments cut by the token limit) to this library and to two naive split-and-`JSON.parse` readers. The library failed none of them. The benchmark also found a bug in 0.4.1, where a stream framed with lone CR line endings produced no events at all. It is fixed on `main` and ships with the next release. Throughput, memory and the exact method are in the [stress report](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/docs/benchmarks/2026-12-21-stream-stress/report.md), and you can rerun everything with `npm run bench`.
+A seeded benchmark feeds 227,187 damaged streams (1-byte and random chunks, emoji and CJK cut in half, CRLF and lone-CR framing, connections that die mid-event, garbled events, tool-call arguments cut by the token limit) to this library and to two naive split-and-`JSON.parse` readers. The library failed none of them. The benchmark also found a bug in 0.4.1, where a stream framed with lone CR line endings produced no events at all. It is fixed in 0.4.2. Throughput, memory and the exact method are in the [stress report](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/docs/benchmarks/2026-12-21-stream-stress/report.md), and you can rerun everything with `npm run bench`.
 
 ## Install
 
@@ -56,7 +58,7 @@ A seeded benchmark feeds 227,187 damaged streams (1-byte and random chunks, emoj
 npm install sovereign-llm-stream-parsers
 ```
 
-To try the unreleased `main` branch, install from Git (npm builds it on install):
+To try the latest `main` branch, which can be ahead of npm, install from Git (npm builds it on install):
 
 ```sh
 npm install github:ShatteredSovereign/sovereign-llm-stream-parsers
@@ -203,6 +205,56 @@ parseOpenAiSseChunk(chunk, buf, decoder, options);
 
 A longer line is dropped without being parsed and reported once with the reason `"line-too-long"`, whichever way the stream is cut into chunks. Its `line` is only the first 200 characters. While such a line is still arriving, `newBuf` holds at most `maxLineLength + 1` characters, and everything up to the next newline is discarded, so the tail of a dropped line is never parsed as if it were a line of its own. Pass the same value to every call on a stream, flush included. A value below 1 or not a number throws a `RangeError`.
 
+## Streams: async iteration and TransformStream
+
+The chunk functions leave `buf` and the decoder to the caller. Two adapters keep that state for you. Both accept a `ReadableStream` of bytes or strings (a `fetch` response body is one), an async iterable (a Node.js readable, a generator) or an array of chunks, and string chunks are encoded as UTF-8. Pass `openAiSseParser` or `anthropicSseParser`, or your own `{ parse, flush }` pair.
+
+```ts
+import { iterateStream, openAiSseParser } from "sovereign-llm-stream-parsers";
+
+const res = await fetch(url, options);
+if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+for await (const event of iterateStream(res.body, openAiSseParser)) {
+  if (event.type === "text") process.stdout.write(event.content);
+}
+```
+
+```ts
+import { anthropicSseParser, createParserTransformStream } from "sovereign-llm-stream-parsers";
+
+const res = await fetch(url, options);
+if (!res.ok) throw new Error("HTTP " + String(res.status));
+if (!res.body) throw new Error("no body");
+const events = res.body.pipeThrough(createParserTransformStream(anthropicSseParser));
+for await (const event of events) console.log(event.type);
+```
+
+- Both flush at the end of the input, so a last line without a newline is not lost.
+- `iterateStream` reads lazily, one chunk per step, so backpressure stays with the source. If you leave the loop early (`break`, or an exception in the body), it cancels a `ReadableStream` and releases its reader lock, or calls `return()` on an iterable. It does not flush in that case, because the stream did not end. A source error is rethrown, and the reader lock is released.
+- `createParserTransformStream` returns a new `TransformStream` for each stream. Cancelling its readable side cancels the source, as with any `TransformStream`.
+- Options (`onSkippedLine`, `maxLineLength`) go in the third argument of `iterateStream` and the second of `createParserTransformStream`.
+- The adapter types name `ReadableStream` and `TransformStream`, which come from `@types/node` or from the `DOM` lib.
+
+## Partial JSON
+
+Streamed tool-call `arguments` are cut at arbitrary places, and a stream that stops at the token limit can end inside them. `parsePartialJson` reads such text without throwing:
+
+```ts
+import { parsePartialJson } from "sovereign-llm-stream-parsers";
+
+const result = parsePartialJson('{"city":"Tok');
+// { ok: true, value: { city: "Tok" }, complete: false }
+
+const done = parsePartialJson('{"city":"Tokyo"}');
+// { ok: true, value: { city: "Tokyo" }, complete: true }
+```
+
+- It handles unclosed objects, arrays and strings, a trailing comma at the end of the input, a dangling key or colon (dropped), and a number, `true`, `false` or `null` cut short. A partial string keeps what was decoded and drops an unfinished escape (a trailing backslash, or `\u` plus fewer than four hex digits) at its end. A partial number keeps its longest valid prefix (`1.` and `1e` give `1`); a bare `-` is dropped. A partial `tru` gives `true`.
+- `complete` is `true` only when the input is one whole, valid JSON value. Use it before trusting the value as final.
+- It returns `{ ok: false }` for malformed input (for example text after the value, `[1,,2]`, `[1,]`, a bad escape, a raw control character in a string), for empty input, for input longer than `maxLength` (default 8 MiB), and for nesting deeper than `maxDepth` (default 64, at most 1000). It never throws.
+- Keys named `__proto__`, `constructor` and `prototype` become ordinary own properties, as with `JSON.parse`.
+- It is not a JSON repair library: it does not fix quotes, comments, single quotes or trailing commas before a closing bracket.
+
 ## Tool calls
 
 OpenAI-style streams deliver a tool call in pieces: the id and name first, then fragments of a JSON arguments string. `accumulateToolCallDelta` folds those pieces together, keyed by `index`, so parallel calls stay separate:
@@ -328,6 +380,8 @@ for (const block of blocks.values()) {
 - `parseAnthropicSseLine(line, options?)` returns `AnthropicSseEvent | null`
 - `accumulateToolCallDelta(map, delta)` returns the updated `AccumulatedToolCall`
 - `accumulateAnthropicToolUse(map, event)` returns the updated `AccumulatedAnthropicToolUse`, or `undefined` for an event that is not about a tool block
+- `iterateStream(source, parser, options?)` returns an `AsyncGenerator` of events; `createParserTransformStream(parser, options?)` returns a `TransformStream` from chunks to events; `openAiSseParser` and `anthropicSseParser` are the parser pairs to pass
+- `parsePartialJson(text, options?)` returns `{ ok: true, value, complete }` or `{ ok: false }`
 
 - `buildFeedbackReport(input, context)`, `feedbackUrl(report)`, `redactText(text)` and `detectContext(name, version)` build a redacted bug report or feature request and its pre-filled GitHub link; see "Report a bug or request a feature"
 
@@ -381,6 +435,30 @@ Individual steps: `npm run typecheck`, `npm run lint`, `npm test`, `npm run test
 ### Fresh-install smoke test
 
 `npm run smoke` installs the package the way a new user would (an `npm pack` of this checkout, into an empty project with an empty npm cache), runs `scripts/smoke/scenario.mjs` against the installed copy and type-checks `scripts/smoke/consumer.ts` against its published types. `SMOKE_SOURCE=github npm run smoke` installs from GitHub instead (`SMOKE_REF=<branch>` to pick a branch), which is exactly what the Install section above does. It needs network access to the npm registry.
+
+## Comparison
+
+Versions checked on npm on 2026-12-21: `eventsource-parser` 4.1.3, `ai` 7.1.17, `llm-sse` 0.5.0, `partial-json` 0.1.7 (the package of [promplate/partial-json-parser-js](https://github.com/promplate/partial-json-parser-js)). Features are taken from each package's published README and type declarations.
+
+| | This package | [eventsource-parser](https://github.com/rexxars/eventsource-parser) | [Vercel AI SDK (`ai`)](https://github.com/vercel/ai) | [llm-sse](https://github.com/slegarraga/llm-sse) | [partial-json](https://github.com/promplate/partial-json-parser-js) |
+| --- | --- | --- | --- | --- | --- |
+| Scope | SSE parsing for OpenAI-compatible chat completions and Anthropic Messages, tool-call accumulation, partial JSON | General SSE framing | Full AI toolkit: model calls, streaming, tools, agents, UI streams | SSE parsing for OpenAI chat completions and Responses, Anthropic and Gemini, normalized to one event shape | Partial JSON parsing only |
+| Runtime dependencies | None | None | `@ai-sdk/gateway`, `@ai-sdk/provider`, `@ai-sdk/provider-utils`; `zod` as a peer | None | None |
+| Provider-aware events | Yes, one event type per provider | No: gives `data`, `event`, `id` strings | Yes, inside its own streaming API | Yes, unified across four formats | No |
+| Tool-call accumulation | Yes, OpenAI-style deltas and Anthropic `tool_use` | No | Yes | Yes (`collectStream`) | No |
+| Async iteration over a stream | Yes (`iterateStream`) | Through its `TransformStream` | Yes | Yes: parsers take a source and return an async generator | No |
+| `TransformStream` adapter | Yes (`createParserTransformStream`) | Yes (`eventsource-parser/stream`, `EventSourceParserStream`, takes decoded strings) | Yes, internally | Not in its public exports | No |
+| Partial JSON | Yes (`parsePartialJson`, returns a result, never throws) | No | Yes (`parsePartialJson`, async, returns a `state`) | No | Yes (`parse`, throws on empty or malformed input) |
+| Multi-line `data:`, `id:`, `retry:` | No | Yes | Not checked | Not checked | Not applicable |
+| CommonJS build | No, ESM only | ESM | ESM | Yes | Yes |
+
+When to pick which:
+
+- **eventsource-parser** if you need full SSE framing for any kind of server-sent events, not LLM-specific events.
+- **The Vercel AI SDK** if you want a whole client that calls models, runs tools and streams to a UI. It is much larger than a parser.
+- **llm-sse** if you want one event shape across OpenAI Responses, chat completions, Anthropic and Gemini. This package covers two formats and stays close to each one's wire shape.
+- **partial-json** if you only need partial JSON and are fine with exceptions and a smaller feature set around it.
+- **This package** if you want a small, dependency-free parser for OpenAI-compatible or Anthropic streams, with tool-call accumulation, stream adapters and partial JSON in one place.
 
 ## Prior art and credits
 

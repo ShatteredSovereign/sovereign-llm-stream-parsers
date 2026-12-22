@@ -41,3 +41,8 @@ export type {
   FeedbackUrlOptions,
   RedactOptions,
 } from "./feedback.js";
+export type { PartialJsonOptions, PartialJsonResult } from "./partialJson.js";
+export { parsePartialJson } from "./partialJson.js";
+export type { ChunkParser, StreamChunk, StreamSource } from "./adapters.js";
+export { createParserTransformStream, iterateStream } from "./adapters.js";
+export { anthropicSseParser, openAiSseParser } from "./adapters.js";

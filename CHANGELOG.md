@@ -4,6 +4,20 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- `iterateStream(source, parser, options?)`: an async generator of parsed events over a `ReadableStream` (such as a `fetch` response body), an async iterable or an iterable of byte or string chunks. It reads lazily, flushes at the end of the input, and when the consumer stops early it cancels a `ReadableStream` and releases its lock, or calls `return()` on an iterable. A source error is rethrown and the lock released.
+- `createParserTransformStream(parser, options?)`: a `TransformStream` from byte or string chunks to parsed events, flushing at the end of the input.
+- `openAiSseParser` and `anthropicSseParser`: the parser pairs (`parse` and `flush`) to pass to the adapters. The `ChunkParser`, `StreamSource` and `StreamChunk` types are exported too.
+- `parsePartialJson(text, options?)`: reads JSON that is cut off, as streamed tool-call arguments are, and returns `{ ok: true, value, complete }` or `{ ok: false }`. It never throws. It handles unclosed objects, arrays and strings, a trailing comma at the end of the input, dangling keys and colons, and numbers, `true`, `false` and `null` cut short. Nesting is capped at `maxDepth` (default 64) and input length at `maxLength` (default 8 MiB), so deeply nested or huge input returns `{ ok: false }` instead of overflowing the stack. Keys such as `__proto__` become own properties. Malformed input, including a trailing comma before a closing bracket, returns `{ ok: false }`.
+- README: sections on the stream adapters and partial JSON, and a comparison table with `eventsource-parser`, the Vercel AI SDK, `llm-sse` and `partial-json`.
+
+### Changed
+
+- `package.json`: the description now names the stream adapters and `parsePartialJson`. The package does not parse NDJSON, and the description does not say it does.
+- README: the stress-test section said the lone-CR fix "ships with the next release"; it shipped in 0.4.2.
+- `docs/ROADMAP.md`: no longer says the package is at 0.4.0, unpublished and untagged, and no longer lists recorded live fixtures as missing (they are in `test/fixtures/live/`).
+
 ## [0.4.2] - 2026-12-21
 
 ### Fixed
