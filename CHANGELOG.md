@@ -4,6 +4,8 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-21
+
 ### Fixed
 
 - A stream framed with lone CR line endings produced no events. The SSE specification ends a line with LF, CRLF or a lone CR; the parsers only split on LF, so a CR-only stream never completed a line. Every parse and flush function now treats LF and CR each as a line end (the LF of a CRLF pair ends an empty line, which is ignored), however the stream is cut into chunks and with `maxLineLength` applied the same way. Found by the new stress benchmark: 600 of 600 lone-CR runs failed on 0.4.1 and 0 of 600 fail now. Tests: `test/line-endings.test.ts`.
