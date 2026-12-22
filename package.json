@@ -1,6 +1,6 @@
 {
   "name": "sovereign-llm-stream-parsers",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Zero-dependency SSE stream parsers for OpenAI-compatible and Anthropic streaming APIs, with tool-call accumulation, async-iterator and TransformStream adapters, and a partial-JSON reader for streamed tool arguments.",
   "license": "MIT",
   "author": "Tyler Tolbert",
