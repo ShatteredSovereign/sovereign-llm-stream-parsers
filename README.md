@@ -1,5 +1,9 @@
 # sovereign-llm-stream-parsers
 
+[![npm](https://img.shields.io/npm/v/sovereign-llm-stream-parsers.svg)](https://www.npmjs.com/package/sovereign-llm-stream-parsers)
+[![CI](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Small, dependency-free parsers for the Server-Sent Events (SSE) streams that LLM APIs return. They turn raw response bytes into typed events, and they include a helper that rebuilds streamed tool calls.
 
 - OpenAI-compatible chat completion streams (text, tool calls, finish reason, usage, errors, `[DONE]`)
@@ -8,9 +12,51 @@ Small, dependency-free parsers for the Server-Sent Events (SSE) streams that LLM
 
 The parsers are pure functions. They do no I/O and make no network requests, so you bring your own HTTP client. There are no runtime dependencies.
 
+![Terminal demo: one damaged CRLF stream with emoji, CJK text and a tool call through two naive readers and this library, then the stress benchmark table](https://raw.githubusercontent.com/ShatteredSovereign/sovereign-llm-stream-parsers/main/docs/demo.gif)
+
+## Quick start
+
+No network and no API key needed. This feeds a small stream, cut at awkward places, through the parser:
+
+```ts
+import { accumulateToolCallDelta, flushOpenAiSse, parseOpenAiSseChunk } from "sovereign-llm-stream-parsers";
+
+const wire =
+  'data: {"choices":[{"delta":{"content":"東京は晴れ 🌤️"}}]}\r\n\r\n' +
+  'data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"call_1","function":{"name":"get_weather","arguments":"{\\"city\\":\\"東京\\"}"}}]}}]}\r\n\r\n' +
+  "data: [DONE]\r\n\r\n";
+const bytes = new TextEncoder().encode(wire);
+
+const decoder = new TextDecoder(); // one per stream
+const calls = new Map();
+let buf = "";
+let text = "";
+for (let i = 0; i < bytes.length; i += 5) {
+  // 5-byte chunks: the emoji and the CJK characters are cut in half
+  const { events, newBuf } = parseOpenAiSseChunk(bytes.subarray(i, i + 5), buf, decoder);
+  buf = newBuf;
+  for (const event of events) {
+    if (event.type === "text") text += event.content;
+    if (event.type === "tool_call") accumulateToolCallDelta(calls, event);
+  }
+}
+flushOpenAiSse(buf, decoder); // a last line without a newline would be emitted here
+
+console.log(text); // 東京は晴れ 🌤️
+console.log([...calls.values()]); // [{ id: "call_1", name: "get_weather", arguments: '{"city":"東京"}' }]
+```
+
+## Stress tested
+
+A seeded benchmark feeds 227,187 damaged streams (1-byte and random chunks, emoji and CJK cut in half, CRLF and lone-CR framing, connections that die mid-event, garbled events, tool-call arguments cut by the token limit) to this library and to two naive split-and-`JSON.parse` readers. The library failed none of them. The benchmark also found a bug in 0.4.1, where a stream framed with lone CR line endings produced no events at all. It is fixed on `main` and ships with the next release. Throughput, memory and the exact method are in the [stress report](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/docs/benchmarks/2026-12-21-stream-stress/report.md), and you can rerun everything with `npm run bench`.
+
 ## Install
 
-Not published to npm yet. Until it is, install from Git (npm builds it on install) or copy the `src/` folder into your project:
+```sh
+npm install sovereign-llm-stream-parsers
+```
+
+To try the unreleased `main` branch, install from Git (npm builds it on install):
 
 ```sh
 npm install github:ShatteredSovereign/sovereign-llm-stream-parsers
@@ -28,6 +74,7 @@ const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
 
 - Create one `TextDecoder` per stream and pass the same instance to every call, so multi-byte characters split across chunks decode correctly.
 - Pass `newBuf` back in on the next call. Start with `""`.
+- A line ends at LF, CRLF or a lone CR, as the SSE specification says, however the stream is cut into chunks.
 - Lines that are not `data:` lines (comments, `event:` lines, blanks) are ignored. That is normal SSE framing.
 - A `data:` line whose JSON is invalid, is not an object, or (Anthropic) has no string `type` is skipped. Pass `onSkippedLine` to see each one (see "Skipped lines").
 

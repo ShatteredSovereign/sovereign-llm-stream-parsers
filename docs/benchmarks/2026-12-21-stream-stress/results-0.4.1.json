@@ -1,0 +1,395 @@
+{
+  "date": "2026-12-21",
+  "timestamp": "2026-12-22T00:11:34.544Z",
+  "environment": {
+    "package": "sovereign-llm-stream-parsers@0.4.1",
+    "label": "0.4.1 from npm",
+    "node": "v24.24.0",
+    "platform": "linux x64",
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cpus": 8,
+    "memoryGB": 16,
+    "libPath": "../polish-lsp-baseline-0.4.1/node_modules/sovereign-llm-stream-parsers/dist/index.js"
+  },
+  "cases": [
+    {
+      "id": "one-byte",
+      "title": "1-byte chunks",
+      "what": "200 streams (100 OpenAI, 100 Anthropic), every chunk is one byte",
+      "total": 200,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 200,
+          "threw": 0
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "random-chunks",
+      "title": "Random chunk boundaries",
+      "what": "600 runs: 200 streams, each cut into random chunks of 1 to 97 bytes three different ways",
+      "total": 600,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 600,
+          "threw": 600
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "every-split",
+      "title": "Every two-way split",
+      "what": "30 short streams (15 per provider), cut in two at every byte offset",
+      "total": 111312,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 98565,
+          "threw": 95365
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "utf8-split",
+      "title": "Multi-byte characters split across chunks",
+      "what": "emoji, ZWJ sequences, flags and CJK/Arabic/Hindi text and tool arguments: 12 streams cut at every byte offset, plus 40 streams at 1 byte per chunk",
+      "total": 38540,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 33977,
+          "threw": 32857
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "framing-lf",
+      "title": "LF line endings",
+      "what": "200 streams with LF framing, each delivered whole, one byte at a time and in random chunks (600 runs)",
+      "total": 600,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 400,
+          "threw": 200
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "framing-crlf",
+      "title": "CRLF line endings",
+      "what": "200 streams with CRLF framing, each delivered whole, one byte at a time and in random chunks (600 runs)",
+      "total": 600,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 600,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 600,
+          "threw": 200
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "framing-cr",
+      "title": "CR line endings",
+      "what": "200 streams with CR framing, each delivered whole, one byte at a time and in random chunks (600 runs)",
+      "total": 600,
+      "tally": {
+        "lib": {
+          "fail": 600,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 600,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 600,
+          "threw": 260
+        }
+      },
+      "notes": []
+    },
+    {
+      "id": "truncated",
+      "title": "Connection drops mid-event",
+      "what": "20 streams (10 per provider) cut at every byte offset, as if the connection died there; counts crashes and lost text",
+      "total": 74335,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 63568,
+          "threw": 63568
+        }
+      },
+      "notes": [
+        "A result passes when it reports exactly the text of the lines that fully arrived, counting a line as arrived once its newline or the end of its JSON is in."
+      ]
+    },
+    {
+      "id": "corrupted",
+      "title": "Garbled events in the middle of a stream",
+      "what": "200 streams where about 10% of the events are cut off halfway through their JSON, in random chunks; the library must also report each one through onSkippedLine",
+      "total": 200,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 200,
+          "threw": 200
+        },
+        "naiveChunk": {
+          "fail": 200,
+          "threw": 200
+        }
+      },
+      "notes": [
+        "onSkippedLine count differed from the number of garbled events in 0 of 200 streams."
+      ]
+    },
+    {
+      "id": "length-cut",
+      "title": "Tool-call arguments cut off by the token limit",
+      "what": "200 streams whose last tool call ends mid-JSON with finish_reason length (max_tokens for Anthropic); the finish reason and the partial arguments must come through, and the partial arguments must not parse as JSON",
+      "total": 200,
+      "tally": {
+        "lib": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveBuffered": {
+          "fail": 0,
+          "threw": 0
+        },
+        "naiveChunk": {
+          "fail": 200,
+          "threw": 200
+        }
+      },
+      "notes": [
+        "Final arguments parsed as complete JSON in 0 of 200 cut streams (should be 0 for the cut to be detectable)."
+      ]
+    }
+  ],
+  "throughput": [
+    {
+      "stream": "OpenAI text deltas",
+      "impl": "lib",
+      "label": "OpenAI text deltas",
+      "chunkSize": 16384,
+      "runs": 5,
+      "mbPerSec": 152.9,
+      "eventsPerSec": 701186,
+      "megabytes": 64,
+      "events": 293441
+    },
+    {
+      "stream": "OpenAI text deltas",
+      "impl": "naiveBuffered",
+      "label": "OpenAI text deltas",
+      "chunkSize": 16384,
+      "runs": 5,
+      "mbPerSec": 148.7,
+      "eventsPerSec": 681653,
+      "megabytes": 64,
+      "events": 293441
+    },
+    {
+      "stream": "OpenAI text deltas",
+      "impl": "lib",
+      "label": "OpenAI text deltas",
+      "chunkSize": 1024,
+      "runs": 5,
+      "mbPerSec": 135.4,
+      "eventsPerSec": 620885,
+      "megabytes": 64,
+      "events": 293428
+    },
+    {
+      "stream": "OpenAI text deltas",
+      "impl": "naiveBuffered",
+      "label": "OpenAI text deltas",
+      "chunkSize": 1024,
+      "runs": 5,
+      "mbPerSec": 122.4,
+      "eventsPerSec": 561279,
+      "megabytes": 64,
+      "events": 293428
+    },
+    {
+      "stream": "OpenAI text deltas",
+      "impl": "lib",
+      "label": "OpenAI text deltas",
+      "chunkSize": 1,
+      "runs": 3,
+      "mbPerSec": 4.4,
+      "eventsPerSec": 19965,
+      "megabytes": 2,
+      "events": 9170
+    },
+    {
+      "stream": "OpenAI text deltas",
+      "impl": "naiveBuffered",
+      "label": "OpenAI text deltas",
+      "chunkSize": 1,
+      "runs": 3,
+      "mbPerSec": 2.1,
+      "eventsPerSec": 9676,
+      "megabytes": 2,
+      "events": 9170
+    },
+    {
+      "stream": "Anthropic text deltas",
+      "impl": "lib",
+      "label": "Anthropic text deltas",
+      "chunkSize": 16384,
+      "runs": 5,
+      "mbPerSec": 118.8,
+      "eventsPerSec": 1031773,
+      "megabytes": 64,
+      "events": 556015
+    },
+    {
+      "stream": "Anthropic text deltas",
+      "impl": "naiveBuffered",
+      "label": "Anthropic text deltas",
+      "chunkSize": 16384,
+      "runs": 5,
+      "mbPerSec": 122.1,
+      "eventsPerSec": 1060638,
+      "megabytes": 64,
+      "events": 556015
+    }
+  ],
+  "hugeLine": [
+    {
+      "payloadMB": 6,
+      "chunkBytes": 4096,
+      "events": 1,
+      "seconds": 0.012
+    },
+    {
+      "payloadMB": 6,
+      "chunkBytes": 64,
+      "events": 1,
+      "seconds": 0.035
+    }
+  ],
+  "memory": {
+    "gcAvailable": true,
+    "totalMB": 1024,
+    "chunkKB": 64,
+    "checkpoints": [
+      {
+        "processedMB": 128,
+        "heapUsedMB": 5,
+        "rssMB": 322.8
+      },
+      {
+        "processedMB": 256,
+        "heapUsedMB": 5.1,
+        "rssMB": 323.1
+      },
+      {
+        "processedMB": 384,
+        "heapUsedMB": 5,
+        "rssMB": 323.5
+      },
+      {
+        "processedMB": 512,
+        "heapUsedMB": 5.1,
+        "rssMB": 324.5
+      },
+      {
+        "processedMB": 640,
+        "heapUsedMB": 5.1,
+        "rssMB": 324.5
+      },
+      {
+        "processedMB": 768,
+        "heapUsedMB": 5.1,
+        "rssMB": 324
+      },
+      {
+        "processedMB": 896,
+        "heapUsedMB": 5.1,
+        "rssMB": 324
+      },
+      {
+        "processedMB": 1024,
+        "heapUsedMB": 5.1,
+        "rssMB": 324.2
+      }
+    ],
+    "heapMinMB": 5,
+    "heapMaxMB": 5.1,
+    "heapGrowthFirstToLastMB": 0.1
+  },
+  "noNewline": {
+    "fedMB": 256,
+    "defaultMaxLineLength": 8388608,
+    "maxLeftoverChars": 8388609,
+    "skippedReports": 1,
+    "skipReason": "line-too-long",
+    "nextLineParsed": true,
+    "heapUsedMB": 12.8
+  }
+}

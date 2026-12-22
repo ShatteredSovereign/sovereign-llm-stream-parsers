@@ -4,13 +4,20 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Fixed
+
+- A stream framed with lone CR line endings produced no events. The SSE specification ends a line with LF, CRLF or a lone CR; the parsers only split on LF, so a CR-only stream never completed a line. Every parse and flush function now treats LF and CR each as a line end (the LF of a CRLF pair ends an empty line, which is ignored), however the stream is cut into chunks and with `maxLineLength` applied the same way. Found by the new stress benchmark: 600 of 600 lone-CR runs failed on 0.4.1 and 0 of 600 fail now. Tests: `test/line-endings.test.ts`.
+
 ### Added
 
+- `npm run bench` (`scripts/benchmark.mjs`): a seeded stress benchmark with 227,187 runs over 1-byte and random chunking, every two-way split, emoji and CJK cut across chunks, LF, CRLF and CR framing, connections that die mid-event, garbled events and tool-call arguments cut by the token limit, plus throughput and memory, compared with two naive split-and-JSON.parse readers. The report and raw results are in `docs/benchmarks/2026-12-21-stream-stress/`. `npm run bench:check` runs only the correctness cases and exits 1 on any library failure; CI runs it on Ubuntu with Node 24.
+- `scripts/recovery-demo.mjs` and `scripts/render-demo-gif.py`, which produce `docs/demo.gif` from real program output.
 - `npx sovereign-llm-stream-parsers feedback`: drafts a bug report or feature request, with versions attached and home paths, keys, tokens, e-mail addresses and environment values removed, and opens a pre-filled GitHub issue for the user to review and submit. It sends nothing itself. The same is available in code as `buildFeedbackReport()`, `feedbackUrl()` and `redactText()`. The issue forms gained a link to it and an optional version field on feature requests. The package now has a `bin` entry that does only this.
 - Tests that replay streams recorded from the live Anthropic Messages API (`claude-haiku-5-5`), Gemini's OpenAI-compatible endpoint (`gemini-3.5-flash-lite`), OpenAI chat completions (`gpt-6-luna`) and xAI chat completions (`grok-4.3`) on 2026-12-12: text, one tool call and three parallel tool calls, under every two-way split, one byte at a time and in random chunks (`test/fixtures/live/`).
 
 ### Changed
 
+- README: badges, a demo GIF, a no-network quick start and a stress-test summary linking the benchmark report; the Install section now says `npm install sovereign-llm-stream-parsers` (the package has been on npm since 0.4.0 and the text still said it was not published).
 - README: the OpenAI example's model discovery skips transcription, speech, audio, image and realtime models whose ids also contain "mini"; the plain "mini" rule picked `gpt-4o-mini-transcribe` live, and the chat endpoint answered HTTP 404 ("not a chat model").
 - README: when `OPENAI_MODEL` / `ANTHROPIC_MODEL` is not set, the examples now ask the provider's model list (`/v1/models`) for a current model instead of sending no model, and throw an error naming the variable if that finds none. As first written, the examples sent no model when the variable was unset, and Anthropic answered HTTP 400.
 - README and smoke script: no model id is typed any more. The OpenAI and Anthropic examples read the model from `OPENAI_MODEL` / `ANTHROPIC_MODEL` and point at each provider's model-list endpoint, so a retired id cannot sit in the docs again (the Anthropic example had called a retired model). The smoke scenario's canned payloads use a synthetic `smoke-fixture-model` label: it is replayed data, never sent to a provider.

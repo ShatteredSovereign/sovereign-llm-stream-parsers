@@ -37,13 +37,36 @@ function reportTooLong(line: string, options: ParseOptions | undefined): void {
 }
 
 /**
+ * A finder for the next line terminator in `text`: LF or CR, whichever comes
+ * first at or after a given offset.
+ *
+ * The server-sent events specification ends a line with LF, CRLF or a lone
+ * CR. Treating each of LF and CR as a terminator covers all three: the LF of a
+ * CRLF pair just ends an empty line, which the parsers ignore. The position of
+ * the next LF and the next CR are each remembered and searched again only once
+ * the scan has passed them, so text with no CR at all is scanned once, not once
+ * per line.
+ */
+function terminatorFinder(text: string): (from: number) => number {
+  let lf = text.indexOf("\n");
+  let cr = text.indexOf("\r");
+  return (from) => {
+    if (lf !== -1 && lf < from) lf = text.indexOf("\n", from);
+    if (cr !== -1 && cr < from) cr = text.indexOf("\r", from);
+    if (lf === -1) return cr;
+    if (cr === -1) return lf;
+    return Math.min(lf, cr);
+  };
+}
+
+/**
  * Split `text` onto the leftover `buf`.
  *
  * A line longer than `limit` is reported and dropped, whichever way the
  * stream was cut into chunks. While one is still arriving, the leftover is
  * its first `limit + 1` characters: that length (more than `limit`) is the
- * only state needed to keep discarding input up to the next newline, so a
- * forged `data:` line hidden inside the dropped tail can never be parsed.
+ * only state needed to keep discarding input up to the next line terminator, so
+ * a forged `data:` line hidden inside the dropped tail can never be parsed.
  */
 function frame(buf: string, text: string, limit: number, options: ParseOptions | undefined): Framed {
   const lines: string[] = [];
@@ -51,18 +74,19 @@ function frame(buf: string, text: string, limit: number, options: ParseOptions |
   let rest = text;
 
   if (pending.length > limit) {
-    const newline = rest.indexOf("\n");
-    if (newline === -1) return { lines, newBuf: pending };
+    const terminator = terminatorFinder(rest)(0);
+    if (terminator === -1) return { lines, newBuf: pending };
     pending = "";
-    rest = rest.slice(newline + 1);
+    rest = rest.slice(terminator + 1);
   }
 
+  const nextTerminator = terminatorFinder(rest);
   let start = 0;
-  for (let newline = rest.indexOf("\n"); newline !== -1; newline = rest.indexOf("\n", start)) {
+  for (let end = nextTerminator(0); end !== -1; end = nextTerminator(start)) {
     // Only the first line of a call can have a leftover to join.
-    const line = pending + rest.slice(start, newline);
+    const line = pending + rest.slice(start, end);
     pending = "";
-    start = newline + 1;
+    start = end + 1;
     if (line.length > limit) reportTooLong(line, options);
     else lines.push(line);
   }

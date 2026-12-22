@@ -29,6 +29,9 @@ jobs:
       - run: npm run test:coverage
       - run: npm run build
       - run: npm run smoke
+      # Deterministic stream stress cases (chunking, UTF-8 splits, CRLF/CR, truncation); fails if the parsers fail any.
+      - run: npm run bench:check
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 24
       # Audit the whole tree, development dependencies included, so a vulnerable
       # test tool is noticed as well as a vulnerable runtime dependency.
       - run: npm audit --audit-level=low

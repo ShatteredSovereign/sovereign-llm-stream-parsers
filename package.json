@@ -43,7 +43,9 @@
     "verify": "npm run typecheck && npm run lint && npm run test:coverage && npm run build",
     "prepublishOnly": "npm run verify",
     "prepare": "npm run build",
-    "smoke": "node scripts/smoke/run.mjs"
+    "smoke": "node scripts/smoke/run.mjs",
+    "bench": "node --expose-gc scripts/benchmark.mjs",
+    "bench:check": "node scripts/benchmark.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
