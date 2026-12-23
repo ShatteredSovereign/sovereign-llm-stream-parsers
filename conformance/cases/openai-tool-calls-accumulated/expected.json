@@ -1,0 +1,43 @@
+{
+  "events": [
+    {
+      "type": "tool_call",
+      "index": 0,
+      "id": "call_1",
+      "functionName": "get_weather",
+      "argumentsFragment": "{\"city\":\""
+    },
+    {
+      "type": "tool_call",
+      "index": 1,
+      "id": "call_2",
+      "functionName": "get_time",
+      "argumentsFragment": "{\"tz\":\"UTC\"}"
+    },
+    {
+      "type": "tool_call",
+      "index": 0,
+      "argumentsFragment": "Lake Charles\"}"
+    },
+    {
+      "type": "finish",
+      "reason": "tool_calls"
+    },
+    {
+      "type": "done"
+    }
+  ],
+  "skippedLines": [],
+  "accumulatedToolCalls": [
+    {
+      "id": "call_1",
+      "name": "get_weather",
+      "arguments": "{\"city\":\"Lake Charles\"}"
+    },
+    {
+      "id": "call_2",
+      "name": "get_time",
+      "arguments": "{\"tz\":\"UTC\"}"
+    }
+  ]
+}

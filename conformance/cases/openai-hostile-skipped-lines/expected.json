@@ -1,0 +1,25 @@
+{
+  "events": [],
+  "skippedLines": [
+    {
+      "line": "data: {broken",
+      "reason": "invalid-json"
+    },
+    {
+      "line": "data: null",
+      "reason": "not-an-object"
+    },
+    {
+      "line": "data: {\"choices\":[{\"index\":1,\"delta\":{\"content\":\"ignored\"}}]}",
+      "reason": "non-primary-choice"
+    },
+    {
+      "line": "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":-1}]}}]}",
+      "reason": "invalid-tool-call-index"
+    },
+    {
+      "line": "data: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "reason": "line-too-long"
+    }
+  ]
+}

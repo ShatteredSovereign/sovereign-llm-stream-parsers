@@ -1,0 +1,7 @@
+{
+  "operation": "openai_sse",
+  "chunks": [
+    ": keep-alive\r\nevent: message\r\ndata: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"A\"}}]}\r\n",
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"B\"}}]}"
+  ]
+}

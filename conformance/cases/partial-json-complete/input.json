@@ -1,0 +1,4 @@
+{
+  "operation": "partial_json",
+  "input": "  {\"name\":\"sovereign\",\"count\":3,\"flags\":[true,false,null],\"nested\":{\"ok\":\"yes\"}}  "
+}

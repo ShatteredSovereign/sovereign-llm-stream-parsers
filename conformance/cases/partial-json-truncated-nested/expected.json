@@ -1,0 +1,14 @@
+{
+  "ok": true,
+  "complete": false,
+  "value": {
+    "path": "src/index.ts",
+    "items": [
+      1,
+      2,
+      {
+        "label": "hel"
+      }
+    ]
+  }
+}

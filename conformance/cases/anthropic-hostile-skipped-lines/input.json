@@ -1,0 +1,12 @@
+{
+  "operation": "anthropic_sse",
+  "options": {
+    "maxLineLength": 64
+  },
+  "chunks": [
+    "data: {bad\n",
+    "data: [1,2,3]\n",
+    "data: {\"foo\":\"bar\"}\n",
+    "data: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n"
+  ]
+}

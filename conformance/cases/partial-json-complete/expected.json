@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "complete": true,
+  "value": {
+    "name": "sovereign",
+    "count": 3,
+    "flags": [
+      true,
+      false,
+      null
+    ],
+    "nested": {
+      "ok": "yes"
+    }
+  }
+}

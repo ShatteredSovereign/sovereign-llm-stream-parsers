@@ -1,0 +1,4 @@
+{
+  "operation": "partial_json",
+  "input": "{\"path\":\"src/index.ts\",\"items\":[1,2,{\"label\":\"hel"
+}

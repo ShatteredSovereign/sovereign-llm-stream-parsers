@@ -1,0 +1,13 @@
+{
+  "operation": "openai_sse",
+  "options": {
+    "maxLineLength": 90
+  },
+  "chunks": [
+    "data: {broken\n",
+    "data: null\n",
+    "data: {\"choices\":[{\"index\":1,\"delta\":{\"content\":\"ignored\"}}]}\n",
+    "data: {\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":-1}]}}]}\n",
+    "data: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"
+  ]
+}

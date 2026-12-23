@@ -1,0 +1,76 @@
+{
+  "conformanceVersion": "1.0",
+  "suite": "sovereign-llm-stream-parsers",
+  "cases": [
+    {
+      "id": "openai-text-and-usage",
+      "category": "happy",
+      "description": "OpenAI SSE stream split mid-line and mid-UTF-8 with text deltas, finish_reason, usage, and [DONE]",
+      "input": "cases/openai-text-and-usage/input.json",
+      "expected": "cases/openai-text-and-usage/expected.json"
+    },
+    {
+      "id": "openai-tool-calls-accumulated",
+      "category": "happy",
+      "description": "OpenAI SSE parallel tool calls and accumulated call objects",
+      "input": "cases/openai-tool-calls-accumulated/input.json",
+      "expected": "cases/openai-tool-calls-accumulated/expected.json"
+    },
+    {
+      "id": "anthropic-text-and-tool-use",
+      "category": "happy",
+      "description": "Anthropic Messages SSE stream with text delta, tool_use input_json_delta, and usage",
+      "input": "cases/anthropic-text-and-tool-use/input.json",
+      "expected": "cases/anthropic-text-and-tool-use/expected.json"
+    },
+    {
+      "id": "partial-json-complete",
+      "category": "happy",
+      "description": "Complete nested JSON object parsed with ok=true and complete=true",
+      "input": "cases/partial-json-complete/input.json",
+      "expected": "cases/partial-json-complete/expected.json"
+    },
+    {
+      "id": "openai-crlf-and-flush-tail",
+      "category": "edge",
+      "description": "CRLF line endings, SSE comments, non-data lines, and unterminated final data line flushed at EOF",
+      "input": "cases/openai-crlf-and-flush-tail/input.json",
+      "expected": "cases/openai-crlf-and-flush-tail/expected.json"
+    },
+    {
+      "id": "partial-json-truncated-nested",
+      "category": "edge",
+      "description": "Truncated streaming JSON with unclosed string, trailing comma, and incomplete nested object",
+      "input": "cases/partial-json-truncated-nested/input.json",
+      "expected": "cases/partial-json-truncated-nested/expected.json"
+    },
+    {
+      "id": "anthropic-thinking-and-unknown-block",
+      "category": "edge",
+      "description": "Anthropic thinking block and forward-compatible unknown block type",
+      "input": "cases/anthropic-thinking-and-unknown-block/input.json",
+      "expected": "cases/anthropic-thinking-and-unknown-block/expected.json"
+    },
+    {
+      "id": "openai-hostile-skipped-lines",
+      "category": "hostile",
+      "description": "Malformed JSON, non-object payload, non-primary choice, invalid tool_call index, and line-too-long",
+      "input": "cases/openai-hostile-skipped-lines/input.json",
+      "expected": "cases/openai-hostile-skipped-lines/expected.json"
+    },
+    {
+      "id": "anthropic-hostile-skipped-lines",
+      "category": "hostile",
+      "description": "Anthropic invalid JSON, array payload, missing type field, and oversized line",
+      "input": "cases/anthropic-hostile-skipped-lines/input.json",
+      "expected": "cases/anthropic-hostile-skipped-lines/expected.json"
+    },
+    {
+      "id": "partial-json-hostile-depth-and-syntax",
+      "category": "hostile",
+      "description": "Nesting exceeding maxDepth returns ok=false without throwing",
+      "input": "cases/partial-json-hostile-depth-and-syntax/input.json",
+      "expected": "cases/partial-json-hostile-depth-and-syntax/expected.json"
+    }
+  ]
+}
