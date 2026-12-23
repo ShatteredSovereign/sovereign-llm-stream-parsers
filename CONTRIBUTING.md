@@ -23,6 +23,7 @@ Working on this repository needs Node.js 22.22.2 or newer on the 22 line, or 24.
 | `src/anthropicToolUse.ts` | `accumulateAnthropicToolUse` for Anthropic `tool_use` blocks. |
 | `src/feedback.ts` | Redaction, report building and the pre-filled issue link. Pure; no network. Its field ids must match `.github/ISSUE_TEMPLATE/*.yml` (a test checks this). |
 | `src/feedbackCli.ts`, `src/feedbackSystem.ts`, `src/feedbackBin.ts` | The `feedback` command: flags and questions, then browser, `gh` and terminal glue. `feedbackBin.ts` is only the entry point. |
+| `src/cliStarLinks.ts` | Decides whether interactive `--help`, `feedback --help` and `feedback` drafts show the Star/Feedback links. Silent for pipes, CI and machine-readable output. |
 | `src/adapters.ts` | `iterateStream` and `createParserTransformStream`: adapters that hold `buf` and the decoder for a stream. |
 | `src/partialJson.ts` | `parsePartialJson`: tolerant reader for incomplete JSON. |
 | `src/framing.ts` | Internal. Turns decoded text into complete lines within the `maxLineLength` limit: where a line ends, the leftover buffer, and what happens to a line that is too long. Not exported from the package. |
