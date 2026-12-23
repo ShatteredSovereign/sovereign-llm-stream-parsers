@@ -8,6 +8,9 @@ const [command, ...rest] = process.argv.slice(2);
 
 if (command === "feedback") {
   process.exitCode = await feedbackMain(rest, pkg, "npx " + pkg.name, undefined, realProcess());
+} else if (process.argv.length === 3 && (command === "--version" || command === "-v")) {
+  // Only the version number, on stdout, with exit 0, like most command-line tools.
+  process.stdout.write(pkg.version + "\n");
 } else {
   const help = command === undefined || command === "--help" || command === "-h";
   const text =

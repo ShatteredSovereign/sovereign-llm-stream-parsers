@@ -6,7 +6,20 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- Command line: `--version` and `-v` print the version from `package.json` and exit 0. Before, they printed the usage on standard error and exited 2.
+- Repository: GitHub Actions in `.github/workflows` are pinned to full commit SHAs, with the version in a comment so Dependabot can update them.
+- Repository: `.github/workflows/release.yml` publishes a `v*` tag to npm with provenance (`npm publish --provenance`) after checking that the tag matches `package.json` and running `verify` and `smoke`, then attaches the packed tarball to the GitHub Release. It uses npm trusted publishing (OIDC), which must be configured on npmjs.com before the first tagged release.
+- Repository: `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1), `.github/PULL_REQUEST_TEMPLATE.md` and `llms.txt`.
+- Repository: `CHANGELOG.md` is included in the npm package.
+- `examples/`: a runnable Node.js example that uses the built package from a checkout.
+- README: a "More from Tyler" section linking the GitHub profile and the other public repositories.
+- CONTRIBUTING: documents the CI platform policy (Ubuntu and Windows required, macOS optional).
 - Interactive command line: `--help` and `feedback --help` end with `Star it on GitHub` and `Send feedback` links, and an interactive `feedback` draft ends with one line pointing to the repository. The lines appear only for a person at a terminal. They are not printed when output is piped or redirected, when a CI variable is set, or with `--json` or `--format json|sarif`. Running the command with no arguments shows the same help. Library imports print nothing, and no install script was added.
+
+### Changed
+
+- Tests: the hostile-input timing checks in `test/partial-json-hostile.test.ts` compare a large input with a quarter-size one instead of a fixed wall-clock budget, so a busy machine no longer fails them while quadratic growth still does.
+- Tests: the branch coverage threshold is 100%, matching the measured 100%.
 
 ## [0.5.0] - 2026-12-22
 
