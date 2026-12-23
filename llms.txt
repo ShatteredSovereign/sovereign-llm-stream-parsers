@@ -4,6 +4,44 @@
 
 Node.js 22.12 or newer. ESM only. MIT license. Published on npm as `sovereign-llm-stream-parsers`.
 
+## When to use
+
+- You read a streaming chat completion from an OpenAI-compatible API (OpenAI, and the OpenAI-compatible endpoints of xAI and Gemini) or from the Anthropic Messages API, and need typed events from raw bytes.
+- You need to rebuild tool calls (function calls) whose arguments arrive in pieces, or read tool-call arguments that were cut off mid-stream.
+- You want to feed a `fetch` response body, a `ReadableStream` or an async iterable through a parser without handling buffers and decoding by hand.
+
+## When not to use
+
+- You use the OpenAI Responses API stream or Gemini's native format: neither is covered.
+- You need a general SSE client: only `data:` lines are read; `event:`, `id:` and `retry:` fields, multi-line `data:` events, reconnects and HTTP errors are not handled.
+- You request `n > 1`: only choice 0 is read.
+
+## Install and minimal example
+
+```sh
+npm install sovereign-llm-stream-parsers
+```
+
+```ts
+import { iterateStream, openAiSseParser } from "sovereign-llm-stream-parsers";
+
+const res = await fetch(url, options);
+if (!res.ok || !res.body) throw new Error("HTTP " + String(res.status));
+for await (const event of iterateStream(res.body, openAiSseParser)) {
+  if (event.type === "text") process.stdout.write(event.content);
+}
+```
+
+## Supported formats and limits
+
+- OpenAI-compatible chat completion streams: text, tool calls, finish reason, usage, errors and `[DONE]`.
+- Anthropic Messages API streams into typed events.
+- Chunk boundaries anywhere, including inside UTF-8 characters, CRLF and lone CR line endings.
+- `parsePartialJson` reads tool-call arguments cut off mid-stream, with a nesting depth cap.
+- Malformed `data:` lines and lines over `maxLineLength` are dropped and reported only through `onSkippedLine`.
+- Gemini thought signatures (`extra_content`) are not surfaced.
+- No runtime dependencies and no network access. It is a library; the only command line is `npx sovereign-llm-stream-parsers feedback`.
+
 ## Docs
 
 - [README](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/README.md): install, quick start, parser behavior, API, limitations and comparison
@@ -13,10 +51,10 @@ Node.js 22.12 or newer. ESM only. MIT license. Published on npm as `sovereign-ll
 - [CONTRIBUTING](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/CONTRIBUTING.md): development setup and checks
 - [Security policy](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/SECURITY.md): private vulnerability reporting
 
-## Key facts
+## Sibling packages
 
-- Parses OpenAI-compatible chat completion streams: text, tool calls, finish reason, usage, errors and `[DONE]`.
-- Parses Anthropic Messages API streams into typed events.
-- Handles chunk boundaries anywhere, including inside UTF-8 characters, CRLF and lone CR line endings.
-- `parsePartialJson` reads tool-call arguments that were cut off mid-stream, with a nesting depth cap.
-- No runtime dependencies and no network access.
+- [sovereign-mcp-auditor](https://github.com/ShatteredSovereign/sovereign-mcp-auditor): MCP traffic inspector for VS Code and Grok Build, and a read-only scan of MCP configs and local server source.
+- [sovereign-ooxml-text-extract](https://github.com/ShatteredSovereign/sovereign-ooxml-text-extract): plain text from .docx, .xlsx and .pptx files, with no runtime dependencies and limits on hostile archives.
+- [sovereign-repo-guardrails](https://github.com/ShatteredSovereign/sovereign-repo-guardrails): secret scan, unused exports, dependency audit and code-smell ratchets for a repository.
+- [sovereign-pdf-extract](https://github.com/ShatteredSovereign/sovereign-pdf-extract): local-first PDF text extraction with optional offline OCR and deterministic review flags.
+- [sovereign-accounting](https://github.com/ShatteredSovereign/sovereign-accounting): local-first double-entry bookkeeping CLI where agents propose, code checks, and only people sign.

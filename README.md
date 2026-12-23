@@ -4,7 +4,7 @@
 [![CI](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/actions/workflows/ci.yml/badge.svg)](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Small, dependency-free parsers for the Server-Sent Events (SSE) streams that LLM APIs return. They turn raw response bytes into typed events, and they include a helper that rebuilds streamed tool calls.
+Small, dependency-free TypeScript parsers for the Server-Sent Events (SSE) streams that LLM APIs return, including `fetch` response bodies. They turn raw response bytes into typed events, and they include a helper that rebuilds streamed tool calls.
 
 - OpenAI-compatible chat completion streams (text, tool calls, finish reason, usage, errors, `[DONE]`)
 - Anthropic Messages API streams (typed events)
