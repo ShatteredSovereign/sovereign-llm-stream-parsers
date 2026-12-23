@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { describeScaling, HOSTILE_CEILING_MS, linearRatioLimit, measureScaling, } from "./helpers/timing.js";
 import {
   accumulateAnthropicToolUse,
   accumulateToolCallDelta,
@@ -98,11 +99,18 @@ describe("parsePartialJson: every prefix of real payloads", () => {
 
 describe("parsePartialJson: hostile input", () => {
   it("rejects 10,000 nested arrays or objects without a stack overflow, quickly", () => {
+    // The depth cap rejects deep nesting, so the work stays bounded however deep the input is.
+    // Timing compares 4x the input with the input (helpers/timing.ts) instead of a wall-clock
+    // budget, which a busy machine can miss even when the code is linear.
     for (const ch of ["[", "{"]) {
-      const start = performance.now();
-      expect(parsePartialJson(ch.repeat(10_000))).toEqual({ ok: false });
-      expect(parsePartialJson(ch.repeat(10_000) + (ch === "[" ? "]" : "}").repeat(10_000))).toEqual({ ok: false });
-      expect(performance.now() - start).toBeLessThan(1000);
+      const close = ch === "[" ? "]" : "}";
+      const runBoth = (n: number) => (): void => {
+        expect(parsePartialJson(ch.repeat(n))).toEqual({ ok: false });
+        expect(parsePartialJson(ch.repeat(n) + close.repeat(n))).toEqual({ ok: false });
+      };
+      const scaling = measureScaling(runBoth(2_500), runBoth(10_000));
+      expect(scaling.ratio, ch + ": " + describeScaling(scaling)).toBeLessThan(linearRatioLimit(4));
+      expect(scaling.largeMs).toBeLessThan(HOSTILE_CEILING_MS);
     }
   });
 
@@ -132,22 +140,29 @@ describe("parsePartialJson: hostile input", () => {
   it("enforces the size cap", () => {
     expect(parsePartialJson('["abcdef"]', { maxLength: 5 })).toEqual({ ok: false });
     expect(parsePartialJson('["abcdef"]', { maxLength: 10 })).toMatchObject({ ok: true });
-    const huge = '{"a":"' + "x".repeat(9 * 1024 * 1024);
-    const start = performance.now();
-    expect(parsePartialJson(huge)).toEqual({ ok: false });
-    expect(performance.now() - start).toBeLessThan(1000);
+    // Over the size cap (8 MiB), the input is refused by its length before it is parsed.
+    // Both sizes are over the cap, so both take the same early exit.
+    const hugeOf = (bytes: number): string => '{"a":"' + "x".repeat(bytes);
+    const scaling = measureScaling(
+      () => { expect(parsePartialJson(hugeOf(9 * 1024 * 1024))).toEqual({ ok: false }); },
+      () => { expect(parsePartialJson(hugeOf(36 * 1024 * 1024))).toEqual({ ok: false }); },
+    );
+    expect(scaling.ratio, describeScaling(scaling)).toBeLessThan(linearRatioLimit(4));
+    expect(scaling.largeMs).toBeLessThan(HOSTILE_CEILING_MS);
   });
 
   it("handles a large valid document and a large partial string in reasonable time", () => {
-    const big = JSON.stringify({ items: Array.from({ length: 50_000 }, (_, i) => ({ i, s: "value " + String(i) })) });
-    const start = performance.now();
-    const r = parsePartialJson(big);
-    const partial = parsePartialJson(big.slice(0, big.length - 10));
-    const elapsed = performance.now() - start;
-    expect(r).toMatchObject({ ok: true, complete: true });
-    expect(partial).toMatchObject({ ok: true, complete: false });
-    expect(elapsed).toBeLessThan(3000);
-    process.stdout.write("partial-json big doc bytes=" + String(big.length) + " ms=" + elapsed.toFixed(1) + "\n");
+    const doc = (items: number): string =>
+      JSON.stringify({ items: Array.from({ length: items }, (_, i) => ({ i, s: "value " + String(i) })) });
+    const parseBoth = (big: string) => (): void => {
+      expect(parsePartialJson(big)).toMatchObject({ ok: true, complete: true });
+      expect(parsePartialJson(big.slice(0, big.length - 10))).toMatchObject({ ok: true, complete: false });
+    };
+    const big = doc(50_000);
+    const scaling = measureScaling(parseBoth(doc(12_500)), parseBoth(big));
+    expect(scaling.ratio, describeScaling(scaling)).toBeLessThan(linearRatioLimit(4));
+    expect(scaling.largeMs).toBeLessThan(HOSTILE_CEILING_MS);
+    process.stdout.write("partial-json big doc bytes=" + String(big.length) + " ms=" + scaling.largeMs.toFixed(1) + "\n");
   });
 
   it("scales linearly on long strings and long arrays", () => {
