@@ -24,6 +24,10 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 - Tests: the hostile-input timing checks in `test/partial-json-hostile.test.ts` compare a large input with a quarter-size one instead of a fixed wall-clock budget, so a busy machine no longer fails them while quadratic growth still does.
 - Tests: the branch coverage threshold is 100%, matching the measured 100%.
 
+### Fixed
+
+- Feedback redaction: the home directory's trailing `/` and `\` characters are now trimmed by a linear scan instead of a `/[\\/]+$/` replace, which CodeQL flagged as polynomial (`js/polynomial-redos`). Results are unchanged.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
