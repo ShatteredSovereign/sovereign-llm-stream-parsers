@@ -471,6 +471,10 @@ This package is one small tool among several for the same job, and it borrows fr
 
 Mistakes and omissions here are this package's own. Corrections are welcome as issues.
 
+## Conformance
+
+Versioned cross-language JSON conformance vectors live in [`conformance/`](conformance/README.md) and are verified in CI via `test/conformance.test.ts`.
+
 ## License
 
 MIT. Copyright (c) 2026 Infinite Systems LLC. See [LICENSE](LICENSE).

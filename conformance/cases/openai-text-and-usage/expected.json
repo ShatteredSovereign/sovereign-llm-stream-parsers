@@ -1,0 +1,25 @@
+{
+  "events": [
+    {
+      "type": "text",
+      "content": "Hello, "
+    },
+    {
+      "type": "text",
+      "content": "world!"
+    },
+    {
+      "type": "finish",
+      "reason": "stop"
+    },
+    {
+      "type": "usage",
+      "promptTokens": 10,
+      "completionTokens": 4
+    },
+    {
+      "type": "done"
+    }
+  ],
+  "skippedLines": []
+}

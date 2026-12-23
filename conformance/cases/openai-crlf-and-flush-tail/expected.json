@@ -1,0 +1,13 @@
+{
+  "events": [
+    {
+      "type": "text",
+      "content": "A"
+    },
+    {
+      "type": "text",
+      "content": "B"
+    }
+  ],
+  "skippedLines": []
+}

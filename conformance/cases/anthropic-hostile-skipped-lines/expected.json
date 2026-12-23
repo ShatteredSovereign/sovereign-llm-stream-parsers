@@ -1,0 +1,21 @@
+{
+  "events": [],
+  "skippedLines": [
+    {
+      "line": "data: {bad",
+      "reason": "invalid-json"
+    },
+    {
+      "line": "data: [1,2,3]",
+      "reason": "not-an-object"
+    },
+    {
+      "line": "data: {\"foo\":\"bar\"}",
+      "reason": "missing-type"
+    },
+    {
+      "line": "data: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "reason": "line-too-long"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "operation": "partial_json",
+  "input": "[[[[[1]]]]]",
+  "options": {
+    "maxDepth": 4
+  }
+}
