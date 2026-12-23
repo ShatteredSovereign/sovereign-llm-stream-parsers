@@ -33,7 +33,14 @@
     "anthropic",
     "llm",
     "streaming",
-    "tool-calls"
+    "tool-calls",
+    "typescript",
+    "nodejs",
+    "zero-dependency",
+    "stream-parser",
+    "function-calling",
+    "partial-json",
+    "openai-compatible"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
