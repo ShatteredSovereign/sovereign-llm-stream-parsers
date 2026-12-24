@@ -51,26 +51,29 @@ function findByOutputIndex(
 }
 
 /** Find an existing entry by item id or matching outputIndex, or create one. */
+function findByItemId(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  itemId: string | undefined,
+  outputIndex: number | undefined,
+): AccumulatedResponsesFunctionCall | undefined {
+  if (!itemId) return undefined;
+  const existing = acc.get(itemId);
+  if (existing && existing.outputIndex === undefined && outputIndex !== undefined) existing.outputIndex = outputIndex;
+  return existing;
+}
+
+function entryKey(itemId: string | undefined, outputIndex: number | undefined, size: number): string {
+  if (itemId) return itemId;
+  return outputIndex !== undefined ? `output_index:${String(outputIndex)}` : `fn_${String(size)}`;
+}
+
 function findOrCreate(
   acc: Map<string, AccumulatedResponsesFunctionCall>,
   itemId: string | undefined,
   outputIndex: number | undefined,
 ): AccumulatedResponsesFunctionCall {
-  if (itemId) {
-    const existing = acc.get(itemId);
-    if (existing) {
-      if (existing.outputIndex === undefined && outputIndex !== undefined) {
-        existing.outputIndex = outputIndex;
-      }
-      return existing;
-    }
-  }
-  if (outputIndex !== undefined) {
-    const byIndex = findByOutputIndex(acc, itemId, outputIndex);
-    if (byIndex) return byIndex;
-  }
-  const key =
-    itemId ?? (outputIndex !== undefined ? `output_index:${String(outputIndex)}` : `fn_${String(acc.size)}`);
+  const existing = findByItemId(acc, itemId, outputIndex) ?? (outputIndex !== undefined ? findByOutputIndex(acc, itemId, outputIndex) : undefined);
+  if (existing) return existing;
   const entry: AccumulatedResponsesFunctionCall = {
     id: itemId ?? "",
     callId: "",
@@ -79,23 +82,24 @@ function findOrCreate(
     ...(outputIndex !== undefined ? { outputIndex } : {}),
     complete: false,
   };
-  acc.set(key, entry);
+  acc.set(entryKey(itemId, outputIndex, acc.size), entry);
   return entry;
 }
 
 /** Apply metadata from an `output_item.added` or `output_item.done` function_call item. */
+function nonEmptyStr(value: unknown): string | undefined {
+  return typeof value === "string" && value !== "" ? value : undefined;
+}
+
 function applyOutputItem(
   acc: Map<string, AccumulatedResponsesFunctionCall>,
   event: ResponsesOutputItemEvent,
   item: ResponsesOutputItem,
 ): AccumulatedResponsesFunctionCall {
-  const itemId = typeof item.id === "string" && item.id !== "" ? item.id : undefined;
-  const entry = findOrCreate(acc, itemId, event.output_index);
-  if (typeof item.call_id === "string" && item.call_id !== "") entry.callId = item.call_id;
-  if (typeof item.name === "string" && item.name !== "") entry.name = item.name;
-  if (typeof item.arguments === "string" && item.arguments !== "" && entry.arguments === "") {
-    entry.arguments = item.arguments;
-  }
+  const entry = findOrCreate(acc, nonEmptyStr(item.id), event.output_index);
+  entry.callId = nonEmptyStr(item.call_id) ?? entry.callId;
+  entry.name = nonEmptyStr(item.name) ?? entry.name;
+  if (entry.arguments === "") entry.arguments = nonEmptyStr(item.arguments) ?? "";
   if (event.type === "response.output_item.done") entry.complete = true;
   return entry;
 }

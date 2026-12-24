@@ -48,3 +48,16 @@ export function parseJsonObject(
   }
   return parsed;
 }
+
+/** A token count from the stream as a whole number between 0 and Number.MAX_SAFE_INTEGER, or undefined. */
+export function tokenCount(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) return undefined;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(value)));
+}
+
+/** The tool call index to key a call by, or null for invalid negative/fractional/unsafe numbers. */
+export function toolCallIndex(value: unknown): number | null {
+  if (typeof value !== "number") return 0;
+  if (!Number.isSafeInteger(value) || value < 0) return null;
+  return value + 0;
+}

@@ -123,11 +123,16 @@ export function parseAnthropicSseLine(
   if (!payload || payload === "[DONE]") return null;
   const obj = parseJsonObject(payload, line, options);
   if (!obj) return null;
-  if (typeof obj["type"] !== "string") {
+  if (!isAnthropicEvent(obj)) {
     options?.onSkippedLine?.({ line: line.trim(), reason: "missing-type" });
     return null;
   }
-  return obj as unknown as AnthropicSseEvent;
+  return obj;
+}
+
+/** Narrow a parsed JSON object with a string `type` field to an Anthropic SSE event. */
+function isAnthropicEvent(obj: Record<string, unknown>): obj is Record<string, unknown> & AnthropicSseEvent {
+  return typeof obj["type"] === "string";
 }
 
 /** Convert complete lines to events. */

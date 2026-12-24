@@ -83,11 +83,11 @@ export type {
 } from "./feedback.js";
 export type { PartialJsonOptions, PartialJsonResult } from "./partialJson.js";
 export { parsePartialJson } from "./partialJson.js";
-export type { ChunkParser, StreamChunk, StreamSource } from "./adapters.js";
-export { createParserTransformStream, iterateStream } from "./adapters.js";
+export type { ChunkParser, StreamChunk, StreamSource } from "./streams.js";
+export { createParserTransformStream, iterateStream } from "./streams.js";
 export {
   anthropicSseParser,
   geminiSseParser,
   openAiSseParser,
   responsesSseParser,
-} from "./adapters.js";
+} from "./streams.js";
