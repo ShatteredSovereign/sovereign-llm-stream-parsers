@@ -36,7 +36,7 @@ export type SkipReason =
   | "invalid-json"
   /** The payload is valid JSON but not an object (for example `null` or `5`). */
   | "not-an-object"
-  /** (Anthropic) The object has no string `type` field. */
+  /** (Anthropic, Responses) The object has no non-empty string `type` field. */
   | "missing-type"
   /**
    * (OpenAI) A `tool_calls` entry has a numeric `index` that is not a

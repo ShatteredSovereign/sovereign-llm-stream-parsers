@@ -9,7 +9,9 @@
  */
 
 import { flushAnthropicSse, parseAnthropicSseChunk, type AnthropicSseEvent } from "./anthropic.js";
+import { flushGeminiSse, parseGeminiSseChunk, type GeminiSseEvent } from "./gemini.js";
 import { flushOpenAiSse, parseOpenAiSseChunk, type SseEvent } from "./openai.js";
+import { flushResponsesSse, parseResponsesSseChunk, type ResponsesSseEvent } from "./responses.js";
 import type { ParseOptions, ParseResult, StreamDecoder } from "./types.js";
 
 /** A chunk of a byte or text stream. */
@@ -210,4 +212,16 @@ export const openAiSseParser: ChunkParser<SseEvent> = {
 export const anthropicSseParser: ChunkParser<AnthropicSseEvent> = {
   parse: parseAnthropicSseChunk,
   flush: flushAnthropicSse,
+};
+
+/** The OpenAI / xAI Responses API parser, for {@link iterateStream} and {@link createParserTransformStream}. */
+export const responsesSseParser: ChunkParser<ResponsesSseEvent> = {
+  parse: parseResponsesSseChunk,
+  flush: flushResponsesSse,
+};
+
+/** The native Google Gemini SSE parser, for {@link iterateStream} and {@link createParserTransformStream}. */
+export const geminiSseParser: ChunkParser<GeminiSseEvent> = {
+  parse: parseGeminiSseChunk,
+  flush: flushGeminiSse,
 };

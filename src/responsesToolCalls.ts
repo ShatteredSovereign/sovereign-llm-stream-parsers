@@ -1,0 +1,176 @@
+/**
+ * Rebuild complete function calls from Responses API streaming events.
+ *
+ * @packageDocumentation
+ */
+
+import type {
+  ResponsesFunctionCallArgumentsDelta,
+  ResponsesFunctionCallArgumentsDone,
+  ResponsesOutputItem,
+  ResponsesOutputItemEvent,
+  ResponsesSseEvent,
+} from "./responses.js";
+
+/** A Responses API `function_call` item rebuilt from its streaming events. */
+export interface AccumulatedResponsesFunctionCall {
+  /** The output item id (`fc_...`), or `""` if the stream sent none. */
+  id: string;
+  /** The tool call id (`call_...`) used to submit tool outputs, or `""` if absent. */
+  callId: string;
+  /** The function name, or `""` if absent. */
+  name: string;
+  /** The raw JSON arguments string; not parsed here. */
+  arguments: string;
+  /** Zero-based `output_index` in the response, when known. */
+  outputIndex?: number;
+  /** `true` once `function_call_arguments.done` or `output_item.done` has arrived. */
+  complete: boolean;
+}
+
+/** Look up an existing entry by outputIndex, promoting its key to `itemId` if one arrived later. */
+function findByOutputIndex(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  itemId: string | undefined,
+  outputIndex: number,
+): AccumulatedResponsesFunctionCall | undefined {
+  const fallbackKey = `output_index:${String(outputIndex)}`;
+  const byFallback = acc.get(fallbackKey);
+  if (byFallback) {
+    if (itemId) {
+      acc.delete(fallbackKey);
+      byFallback.id = itemId;
+      acc.set(itemId, byFallback);
+    }
+    return byFallback;
+  }
+  for (const entry of acc.values()) {
+    if (entry.outputIndex === outputIndex) return entry;
+  }
+  return undefined;
+}
+
+/** Find an existing entry by item id or matching outputIndex, or create one. */
+function findOrCreate(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  itemId: string | undefined,
+  outputIndex: number | undefined,
+): AccumulatedResponsesFunctionCall {
+  if (itemId) {
+    const existing = acc.get(itemId);
+    if (existing) {
+      if (existing.outputIndex === undefined && outputIndex !== undefined) {
+        existing.outputIndex = outputIndex;
+      }
+      return existing;
+    }
+  }
+  if (outputIndex !== undefined) {
+    const byIndex = findByOutputIndex(acc, itemId, outputIndex);
+    if (byIndex) return byIndex;
+  }
+  const key =
+    itemId ?? (outputIndex !== undefined ? `output_index:${String(outputIndex)}` : `fn_${String(acc.size)}`);
+  const entry: AccumulatedResponsesFunctionCall = {
+    id: itemId ?? "",
+    callId: "",
+    name: "",
+    arguments: "",
+    ...(outputIndex !== undefined ? { outputIndex } : {}),
+    complete: false,
+  };
+  acc.set(key, entry);
+  return entry;
+}
+
+/** Apply metadata from an `output_item.added` or `output_item.done` function_call item. */
+function applyOutputItem(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  event: ResponsesOutputItemEvent,
+  item: ResponsesOutputItem,
+): AccumulatedResponsesFunctionCall {
+  const itemId = typeof item.id === "string" && item.id !== "" ? item.id : undefined;
+  const entry = findOrCreate(acc, itemId, event.output_index);
+  if (typeof item.call_id === "string" && item.call_id !== "") entry.callId = item.call_id;
+  if (typeof item.name === "string" && item.name !== "") entry.name = item.name;
+  if (typeof item.arguments === "string" && item.arguments !== "" && entry.arguments === "") {
+    entry.arguments = item.arguments;
+  }
+  if (event.type === "response.output_item.done") entry.complete = true;
+  return entry;
+}
+
+/** Apply a `response.function_call_arguments.delta` event. */
+function applyArgsDelta(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  event: ResponsesFunctionCallArgumentsDelta,
+): AccumulatedResponsesFunctionCall {
+  const itemId = event.item_id && event.item_id !== "" ? event.item_id : undefined;
+  const entry = findOrCreate(acc, itemId, event.output_index);
+  entry.arguments += event.delta;
+  return entry;
+}
+
+/** Apply a `response.function_call_arguments.done` event. */
+function applyArgsDone(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  event: ResponsesFunctionCallArgumentsDone,
+): AccumulatedResponsesFunctionCall {
+  const itemId = event.item_id && event.item_id !== "" ? event.item_id : undefined;
+  const entry = findOrCreate(acc, itemId, event.output_index);
+  if (event.name && event.name !== "") entry.name = event.name;
+  if (event.arguments !== "" || entry.arguments === "") entry.arguments = event.arguments;
+  entry.complete = true;
+  return entry;
+}
+
+/**
+ * Fold one Responses API event into `acc`.
+ *
+ * Tracks `function_call` items across `response.output_item.added`,
+ * `response.function_call_arguments.delta`,
+ * `response.function_call_arguments.done`, and `response.output_item.done`.
+ * Resilient to out-of-order or missing `output_item.added` metadata. Non-function
+ * items and all other events are ignored and return `undefined`.
+ *
+ * Use one `Map` per response. Arguments are never parsed here; call
+ * `JSON.parse` once `complete` is `true` and handle invalid JSON.
+ *
+ * @param acc - Map of tracked function calls, shared across events of one response.
+ * @param event - An event from {@link parseResponsesSseChunk} or {@link parseResponsesSseLine}.
+ * @returns The created or updated entry, or `undefined` if the event did not concern a function call.
+ */
+export function accumulateResponsesFunctionCall(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  event: ResponsesSseEvent,
+): AccumulatedResponsesFunctionCall | undefined {
+  switch (event.type) {
+    case "response.output_item.added":
+    case "response.output_item.done":
+      return event.item?.type === "function_call" ? applyOutputItem(acc, event, event.item) : undefined;
+    case "response.function_call_arguments.delta":
+      return applyArgsDelta(acc, event);
+    case "response.function_call_arguments.done":
+      return applyArgsDone(acc, event);
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * Return accumulated Responses API function calls in deterministic output order
+ * (ascending `outputIndex`, with entries lacking an `outputIndex` last in
+ * insertion order).
+ *
+ * @param acc - Map populated by {@link accumulateResponsesFunctionCall}.
+ * @returns Ordered array of accumulated function calls.
+ */
+export function finalizeResponsesFunctionCalls(
+  acc: ReadonlyMap<string, AccumulatedResponsesFunctionCall>,
+): AccumulatedResponsesFunctionCall[] {
+  return [...acc.values()].sort((a, b) => {
+    const ai = a.outputIndex ?? Number.MAX_SAFE_INTEGER;
+    const bi = b.outputIndex ?? Number.MAX_SAFE_INTEGER;
+    return ai - bi;
+  });
+}

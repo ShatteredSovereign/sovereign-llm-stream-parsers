@@ -18,6 +18,19 @@ export interface SseTextDelta {
 }
 
 /**
+ * A reasoning/thinking delta from a Chat Completions compatible model
+ * (such as DeepSeek R1, Qwen, vLLM, Ollama, Mistral, or OpenRouter).
+ *
+ * Emitted when `delta.reasoning_content` is a non-empty string, or when
+ * `delta.reasoning_content` is absent and `delta.reasoning` is a non-empty string.
+ */
+export interface SseReasoningDelta {
+  type: "reasoning";
+  /** The reasoning text fragment. */
+  content: string;
+}
+
+/**
  * A tool call delta. Fragments arrive incrementally; combine them with
  * {@link accumulateToolCallDelta}.
  */
@@ -96,7 +109,14 @@ export interface SseError {
 }
 
 /** Any event produced by {@link parseOpenAiSseChunk}. */
-export type SseEvent = SseTextDelta | SseToolCallDelta | SseFinish | SseUsage | SseDone | SseError;
+export type SseEvent =
+  | SseTextDelta
+  | SseReasoningDelta
+  | SseToolCallDelta
+  | SseFinish
+  | SseUsage
+  | SseDone
+  | SseError;
 
 /** Reports that part of the current line was skipped. */
 type ReportSkip = (reason: SkipReason) => void;
@@ -161,9 +181,14 @@ function toolCallEvent(entry: unknown, skip: ReportSkip): SseToolCallDelta | nul
   };
 }
 
-/** Convert a `delta` object to text and tool call events. */
+/** Convert a `delta` object to reasoning, text and tool call events. */
 function deltaEvents(delta: Record<string, unknown>, skip: ReportSkip): SseEvent[] {
   const events: SseEvent[] = [];
+  const reasoning =
+    typeof delta["reasoning_content"] === "string" ? delta["reasoning_content"] : delta["reasoning"];
+  if (typeof reasoning === "string" && reasoning !== "") {
+    events.push({ type: "reasoning", content: reasoning });
+  }
   const content = delta["content"];
   if (typeof content === "string" && content !== "") {
     events.push({ type: "text", content });

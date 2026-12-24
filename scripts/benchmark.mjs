@@ -124,6 +124,46 @@ function anthropicEvents(rng, plan) {
   return events;
 }
 
+
+function responsesEvents(rng, plan) {
+  const ev = (obj, meta = {}) => ({ obj, meta, eventName: obj.type });
+  const events = [ev({ type: "response.created", sequence_number: 0, response: { id: "resp_bench", status: "in_progress" } })];
+  for (const t of plan.texts) {
+    events.push(ev({ type: "response.output_text.delta", item_id: "msg_1", output_index: 0, content_index: 0, delta: t }, { text: t }));
+  }
+  const left = plan.tools.map((t, k) => ({ ...t, i: -1, index: k + 1, itemId: "fc_" + String(k + 1) }));
+  while (left.some((t) => t.i < t.frags.length)) {
+    const live = left.filter((t) => t.i < t.frags.length);
+    const t = plan.interleave ? pick(rng, live) : live[0];
+    if (t.i === -1) {
+      events.push(ev({ type: "response.output_item.added", output_index: t.index, item: { type: "function_call", id: t.itemId, call_id: t.id, name: t.name, arguments: "" } }, { tool: { index: t.index, id: t.id, name: t.name, frag: "" } }));
+    } else {
+      const frag = t.frags[t.i];
+      events.push(ev({ type: "response.function_call_arguments.delta", item_id: t.itemId, output_index: t.index, delta: frag }, { tool: { index: t.index, frag } }));
+    }
+    t.i++;
+  }
+  for (const t of left) {
+    events.push(ev({ type: "response.output_item.done", output_index: t.index, item: { type: "function_call", id: t.itemId, call_id: t.id, name: t.name, arguments: t.frags.join("") } }));
+  }
+  events.push(ev({ type: "response.completed", response: { id: "resp_bench", status: "completed", usage: { input_tokens: 12, output_tokens: plan.texts.length, total_tokens: 12 + plan.texts.length } } }, { finish: "completed", done: true }));
+  return events;
+}
+
+function geminiEvents(_rng, plan) {
+  const ev = (obj, meta = {}) => ({ obj, meta });
+  const events = [];
+  for (const t of plan.texts) {
+    events.push(ev({ candidates: [{ index: 0, content: { role: "model", parts: [{ text: t }] } }] }, { text: t }));
+  }
+  plan.tools.forEach((t, k) => {
+    const fullArgs = t.frags.join("");
+    events.push(ev({ candidates: [{ index: 0, content: { role: "model", parts: [{ functionCall: { id: t.id, name: t.name, args: JSON.parse(fullArgs) } }] } }] }, { tool: { index: k, id: t.id, name: t.name, frag: fullArgs } }));
+  });
+  events.push(ev({ candidates: [{ index: 0, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 12, candidatesTokenCount: plan.texts.length, totalTokenCount: 12 + plan.texts.length } }, { finish: "STOP" }));
+  return events;
+}
+
 /** Build one stream description: its events and what a correct parser must recover. */
 function genStream(rng, provider, opts = {}) {
   const pool = opts.unicodeOnly ? UNICODE_POOL : MIXED_POOL;
@@ -134,7 +174,7 @@ function genStream(rng, provider, opts = {}) {
   const finishOpenAi = nTools > 0 ? "tool_calls" : "stop";
   const finishAnthropic = nTools > 0 ? "tool_use" : "end_turn";
   const plan = { texts, tools, interleave: nTools > 1 && rng() < 0.5, finish: provider === "openai" ? finishOpenAi : finishAnthropic };
-  const events = provider === "openai" ? openAiEvents(rng, plan) : anthropicEvents(rng, plan);
+  const events = provider === "openai" ? openAiEvents(rng, plan) : provider === "anthropic" ? anthropicEvents(rng, plan) : provider === "responses" ? responsesEvents(rng, plan) : geminiEvents(rng, plan);
   return { provider, events };
 }
 
@@ -234,7 +274,82 @@ function foldAnthropic(state, obj) {
   if (obj.type === "message_stop") state.done = true;
 }
 
+
+function foldResponsesTool(state, obj) {
+  if (obj.type === "response.output_item.added" && obj.item?.type === "function_call") {
+    state.tools.set(obj.output_index, { id: obj.item.call_id ?? "", name: obj.item.name ?? "", arguments: "" });
+  } else if (obj.type === "response.function_call_arguments.delta") {
+    const cur = state.tools.get(obj.output_index);
+    if (cur) cur.arguments += obj.delta;
+  }
+}
+
+function foldResponses(state, obj) {
+  if (obj.type === "response.output_text.delta" && typeof obj.delta === "string") state.text += obj.delta;
+  foldResponsesTool(state, obj);
+  if (obj.type === "response.completed" || obj.type === "response.incomplete") {
+    state.finish = obj.type === "response.completed" ? "completed" : "incomplete";
+    state.done = true;
+  }
+}
+
+function foldGemini(state, obj) {
+  for (const cand of obj.candidates ?? []) {
+    for (const part of cand.content?.parts ?? []) {
+      if (typeof part.text === "string") state.text += part.text;
+      if (part.functionCall) {
+        state.tools.set(state.tools.size, { id: part.functionCall.id ?? "", name: part.functionCall.name, arguments: JSON.stringify(part.functionCall.args ?? {}) });
+      }
+    }
+    if (cand.finishReason) state.finish = cand.finishReason;
+  }
+}
+
 const emptyState = () => ({ text: "", tools: new Map(), finish: null, done: false });
+
+const LIB_PARSERS = {
+  openai: {
+    parse: (...a) => lib.parseOpenAiSseChunk(...a),
+    flush: (...a) => lib.flushOpenAiSse(...a),
+    take(state, toolMap, ev) {
+      if (ev.type === "text") state.text += ev.content;
+      else if (ev.type === "tool_call") lib.accumulateToolCallDelta(toolMap, ev);
+      else if (ev.type === "finish") state.finish = ev.reason;
+      else if (ev.type === "done") state.done = true;
+    },
+  },
+  anthropic: {
+    parse: (...a) => lib.parseAnthropicSseChunk(...a),
+    flush: (...a) => lib.flushAnthropicSse(...a),
+    take(state, toolMap, ev) {
+      if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") state.text += ev.delta.text;
+      lib.accumulateAnthropicToolUse(toolMap, ev);
+      if (ev.type === "message_delta" && ev.delta?.stop_reason) state.finish = ev.delta.stop_reason;
+      if (ev.type === "message_stop") state.done = true;
+    },
+  },
+  responses: {
+    parse: (...a) => lib.parseResponsesSseChunk(...a),
+    flush: (...a) => lib.flushResponsesSse(...a),
+    take(state, toolMap, ev) {
+      if (ev.type === "response.output_text.delta") state.text += ev.delta;
+      lib.accumulateResponsesFunctionCall(toolMap, ev);
+      if (ev.type === "response.completed" || ev.type === "response.incomplete") {
+        state.finish = ev.type === "response.completed" ? "completed" : "incomplete";
+        state.done = true;
+      }
+    },
+  },
+  gemini: {
+    parse: (...a) => lib.parseGeminiSseChunk(...a),
+    flush: (...a) => lib.flushGeminiSse(...a),
+    take(state, toolMap, ev) {
+      if (ev.type === "text") state.text += ev.content;
+      else if (ev.type === "function_call") toolMap.set(toolMap.size, { id: ev.id ?? "", name: ev.name, arguments: JSON.stringify(ev.args) });
+      else if (ev.type === "finish") state.finish = ev.reason;
+    },
+  },
+};
 
 /** Run a stream through the real library, the way the README read loop does. */
 function runLib(provider, chunks, onSkip) {
@@ -242,33 +357,24 @@ function runLib(provider, chunks, onSkip) {
   const toolMap = new Map();
   const decoder = new TextDecoder();
   const options = onSkip ? { onSkippedLine: onSkip } : undefined;
-  const parse = provider === "openai" ? lib.parseOpenAiSseChunk : lib.parseAnthropicSseChunk;
-  const flush = provider === "openai" ? lib.flushOpenAiSse : lib.flushAnthropicSse;
-  const take = (ev) => {
-    if (provider === "openai") {
-      if (ev.type === "text") state.text += ev.content;
-      else if (ev.type === "tool_call") lib.accumulateToolCallDelta(toolMap, ev);
-      else if (ev.type === "finish") state.finish = ev.reason;
-      else if (ev.type === "done") state.done = true;
-    } else {
-      if (ev.type === "content_block_delta" && ev.delta.type === "text_delta") state.text += ev.delta.text;
-      lib.accumulateAnthropicToolUse(toolMap, ev);
-      if (ev.type === "message_delta" && ev.delta?.stop_reason) state.finish = ev.delta.stop_reason;
-      if (ev.type === "message_stop") state.done = true;
-    }
-  };
+  const handler = LIB_PARSERS[provider];
+  const take = (ev) => handler.take(state, toolMap, ev);
   try {
     let buf = "";
     for (const c of chunks) {
-      const r = parse(c, buf, decoder, options);
+      const r = handler.parse(c, buf, decoder, options);
       buf = r.newBuf;
       r.events.forEach(take);
     }
-    flush(buf, decoder, options).forEach(take);
+    handler.flush(buf, decoder, options).forEach(take);
   } catch {
     return { threw: true, result: "" };
   }
-  for (const [k, v] of toolMap) state.tools.set(k, { id: v.id, name: v.name, arguments: v.arguments });
+  if (provider === "responses") {
+    for (const v of lib.finalizeResponsesFunctionCalls(toolMap)) state.tools.set(v.outputIndex ?? state.tools.size, { id: v.callId || v.id, name: v.name, arguments: v.arguments });
+  } else {
+    for (const [k, v] of toolMap) state.tools.set(k, { id: v.id, name: v.name, arguments: v.arguments });
+  }
   return { threw: false, result: normalize(state) };
 }
 
@@ -283,7 +389,9 @@ function naiveBlock(provider, block, state) {
   }
   const obj = JSON.parse(payload);
   if (provider === "openai") foldOpenAi(state, obj);
-  else foldAnthropic(state, obj);
+  else if (provider === "anthropic") foldAnthropic(state, obj);
+  else if (provider === "responses") foldResponses(state, obj);
+  else foldGemini(state, obj);
 }
 
 /** Naive 1: decode each chunk on its own and split it on a blank line. No buffer is carried between chunks. */
@@ -323,7 +431,7 @@ const IMPLS = [
 
 // ---------------------------------------------------------------- correctness cases
 
-const PROVIDERS = ["openai", "anthropic"];
+const PROVIDERS = ["openai", "anthropic", "responses", "gemini"];
 
 /** Tally of passes, wrong results and crashes per implementation. */
 function newTally() {
@@ -501,17 +609,22 @@ function caseLengthCut() {
   const s = suite("length-cut", "Tool-call arguments cut off by the token limit", "200 streams whose last tool call ends mid-JSON with finish_reason length (max_tokens for Anthropic); the finish reason and the partial arguments must come through, and the partial arguments must not parse as JSON");
   const rng = mulberry32(707);
   let parsesAnyway = 0;
-  for (const provider of PROVIDERS) {
+  for (const provider of ["openai", "anthropic", "responses"]) {
     for (let i = 0; i < 100; i++) {
       const g = genStream(rng, provider, { nText: 4, nTools: 1 });
       const finishAt = g.events.findIndex((e) => e.meta.finish);
       const lastFrag = g.events.map((e, k) => (e.meta.tool?.frag ? k : -1)).filter((k) => k >= 0).pop();
       const cutEvents = g.events.filter((_, k) => k <= lastFrag - 2 || k >= finishAt);
-      const reason = provider === "openai" ? "length" : "max_tokens";
+      const reason = provider === "openai" ? "length" : provider === "anthropic" ? "max_tokens" : "incomplete";
       const fin = cutEvents.find((e) => e.meta.finish);
       fin.meta.finish = reason;
       if (provider === "openai") fin.obj.choices[0].finish_reason = reason;
-      else fin.obj.delta.stop_reason = reason;
+      else if (provider === "anthropic") fin.obj.delta.stop_reason = reason;
+      else {
+        fin.obj.type = "response.incomplete";
+        fin.eventName = "response.incomplete";
+        fin.obj.response.status = "incomplete";
+      }
       const truth = truthOf(cutEvents);
       const parsed = JSON.parse(truth);
       for (const t of parsed.tools) {
@@ -570,7 +683,7 @@ function pump(unit, totalBytes, chunkSize, step) {
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 function libStepper(provider) {
-  const parse = provider === "openai" ? lib.parseOpenAiSseChunk : lib.parseAnthropicSseChunk;
+  const parse = provider === "openai" ? lib.parseOpenAiSseChunk : provider === "anthropic" ? lib.parseAnthropicSseChunk : provider === "responses" ? lib.parseResponsesSseChunk : lib.parseGeminiSseChunk;
   const decoder = new TextDecoder();
   let buf = "";
   return (chunk) => {
@@ -602,19 +715,35 @@ function measure(label, unit, totalBytes, chunkSize, make, runs) {
 
 const round = (x) => Math.round(x * 10) / 10;
 
+function bigResponsesBuffer(count) {
+  const lines = [];
+  for (let i = 0; i < count; i++) lines.push('event: response.output_text.delta\ndata: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"The quick brown fox jumps over the lazy dog. "}\n\n');
+  return enc.encode(lines.join(""));
+}
+
+function bigGeminiBuffer(count) {
+  const lines = [];
+  for (let i = 0; i < count; i++) lines.push('data: {"candidates":[{"index":0,"content":{"role":"model","parts":[{"text":"The quick brown fox jumps over the lazy dog. "}]}}]}\n\n');
+  return enc.encode(lines.join(""));
+}
+
 function throughput() {
   const rows = [];
   const openAi = bigOpenAiBuffer(60000);
   const anthropic = bigAnthropicBuffer(60000);
+  const responses = bigResponsesBuffer(60000);
+  const gemini = bigGeminiBuffer(60000);
   const MB = 1048576;
   const plans = [
     ["OpenAI text deltas", openAi, 64 * MB, 16384],
     ["OpenAI text deltas", openAi, 64 * MB, 1024],
     ["OpenAI text deltas", openAi, 2 * MB, 1],
     ["Anthropic text deltas", anthropic, 64 * MB, 16384],
+    ["Responses text deltas", responses, 64 * MB, 16384],
+    ["Gemini text deltas", gemini, 64 * MB, 16384],
   ];
   for (const [name, unit, total, size] of plans) {
-    const provider = name.startsWith("OpenAI") ? "openai" : "anthropic";
+    const provider = name.startsWith("OpenAI") ? "openai" : name.startsWith("Anthropic") ? "anthropic" : name.startsWith("Responses") ? "responses" : "gemini";
     const runs = size === 1 ? 3 : 5;
     rows.push({ stream: name, impl: "lib", ...measure(name, unit, total, size, () => libStepper(provider), runs) });
     rows.push({ stream: name, impl: "naiveBuffered", ...measure(name, unit, total, size, () => naiveStepper(provider), runs) });
