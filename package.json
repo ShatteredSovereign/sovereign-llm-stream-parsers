@@ -1,6 +1,6 @@
 {
   "name": "sovereign-llm-stream-parsers",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Zero-dependency SSE stream parsers for OpenAI Chat Completions, OpenAI/xAI Responses API, Anthropic Messages, and native Google Gemini streams, with tool-call accumulators, reasoning support, stream adapters, and partial-JSON parsing.",
   "license": "MIT",
   "author": "Tyler Tolbert",
