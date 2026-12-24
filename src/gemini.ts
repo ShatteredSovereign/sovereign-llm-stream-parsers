@@ -10,8 +10,7 @@
  */
 
 import { drainTail, splitChunk } from "./framing.js";
-import { dataPayload, isRecord, parseJsonObject } from "./lines.js";
-import { tokenCount } from "./numbers.js";
+import { dataPayload, isRecord, parseJsonObject, tokenCount } from "./lines.js";
 import type { ParseOptions, ParseResult, StreamDecoder } from "./types.js";
 
 /** A regular text fragment from a Gemini candidate part. */
@@ -111,50 +110,53 @@ function optCandidateIndex(value: unknown): number | undefined {
 }
 
 /** Convert one Gemini content part into zero or more events. */
+function functionCallEvent(fn: unknown, idx: { candidateIndex?: number }): GeminiFunctionCallEvent | null {
+  if (!isRecord(fn) || typeof fn["name"] !== "string" || fn["name"] === "") return null;
+  const id = typeof fn["id"] === "string" ? fn["id"] : undefined;
+  return {
+    type: "function_call",
+    name: fn["name"],
+    args: isRecord(fn["args"]) ? fn["args"] : {},
+    ...(id !== undefined ? { id } : {}),
+    ...idx,
+  };
+}
+
 function partEvents(part: unknown, candidateIndex: number | undefined): GeminiSseEvent[] {
   if (!isRecord(part)) return [];
   const events: GeminiSseEvent[] = [];
   const idx = candidateIndex !== undefined ? { candidateIndex } : {};
-  const text = part["text"];
-  if (typeof text === "string" && text !== "") {
-    events.push({ type: part["thought"] === true ? "thought" : "text", content: text, ...idx });
+  if (typeof part["text"] === "string" && part["text"] !== "") {
+    events.push({ type: part["thought"] === true ? "thought" : "text", content: part["text"], ...idx });
   }
-  const fn = part["functionCall"];
-  if (isRecord(fn) && typeof fn["name"] === "string" && fn["name"] !== "") {
-    const id = typeof fn["id"] === "string" ? fn["id"] : undefined;
-    events.push({
-      type: "function_call",
-      name: fn["name"],
-      args: isRecord(fn["args"]) ? fn["args"] : {},
-      ...(id !== undefined ? { id } : {}),
-      ...idx,
-    });
-  }
+  const call = functionCallEvent(part["functionCall"], idx);
+  if (call) events.push(call);
   return events;
 }
 
 /** Convert one Gemini candidate entry into part events and an optional finish event. */
+function candidateFinishEvent(candidate: Record<string, unknown>, candidateIndex: number | undefined): GeminiFinishEvent | null {
+  const reason = candidate["finishReason"];
+  if (typeof reason !== "string" || reason === "") return null;
+  const finishMessage = typeof candidate["finishMessage"] === "string" ? candidate["finishMessage"] : undefined;
+  return {
+    type: "finish",
+    reason,
+    ...(finishMessage !== undefined ? { finishMessage } : {}),
+    ...(candidateIndex !== undefined ? { candidateIndex } : {}),
+  };
+}
+
 function candidateEvents(candidate: unknown): GeminiSseEvent[] {
   if (!isRecord(candidate)) return [];
   const events: GeminiSseEvent[] = [];
   const candidateIndex = optCandidateIndex(candidate["index"]);
   const content = candidate["content"];
   if (isRecord(content) && Array.isArray(content["parts"])) {
-    for (const part of content["parts"] as unknown[]) {
-      events.push(...partEvents(part, candidateIndex));
-    }
+    for (const part of content["parts"] as unknown[]) events.push(...partEvents(part, candidateIndex));
   }
-  const reason = candidate["finishReason"];
-  if (typeof reason === "string" && reason !== "") {
-    const finishMessage =
-      typeof candidate["finishMessage"] === "string" ? candidate["finishMessage"] : undefined;
-    events.push({
-      type: "finish",
-      reason,
-      ...(finishMessage !== undefined ? { finishMessage } : {}),
-      ...(candidateIndex !== undefined ? { candidateIndex } : {}),
-    });
-  }
+  const finish = candidateFinishEvent(candidate, candidateIndex);
+  if (finish) events.push(finish);
   return events;
 }
 
@@ -178,39 +180,37 @@ function usageEvent(usage: Record<string, unknown>): GeminiUsageEvent {
 }
 
 /** Build a prompt feedback event when `promptFeedback` carries a reason or ratings. */
+function optStringField(obj: Record<string, unknown>, key: string): string | undefined {
+  const val = obj[key];
+  return typeof val === "string" ? val : undefined;
+}
+
 function promptFeedbackEvent(pf: Record<string, unknown>): GeminiPromptFeedbackEvent | null {
-  const blockReason = typeof pf["blockReason"] === "string" ? pf["blockReason"] : undefined;
-  const blockReasonMessage =
-    typeof pf["blockReasonMessage"] === "string" ? pf["blockReasonMessage"] : undefined;
-  const rawRatings = Array.isArray(pf["safetyRatings"])
-    ? (pf["safetyRatings"] as unknown[]).filter(isRecord)
-    : [];
-  const safetyRatings = rawRatings.length > 0 ? rawRatings : undefined;
-  if (blockReason === undefined && blockReasonMessage === undefined && safetyRatings === undefined) {
-    return null;
-  }
-  return {
-    type: "prompt_feedback",
-    ...(blockReason !== undefined ? { blockReason } : {}),
-    ...(blockReasonMessage !== undefined ? { blockReasonMessage } : {}),
-    ...(safetyRatings !== undefined ? { safetyRatings } : {}),
-  };
+  const out: GeminiPromptFeedbackEvent = { type: "prompt_feedback" };
+  const blockReason = optStringField(pf, "blockReason");
+  const blockReasonMessage = optStringField(pf, "blockReasonMessage");
+  const rawRatings = Array.isArray(pf["safetyRatings"]) ? (pf["safetyRatings"] as unknown[]).filter(isRecord) : [];
+  if (blockReason !== undefined) out.blockReason = blockReason;
+  if (blockReasonMessage !== undefined) out.blockReasonMessage = blockReasonMessage;
+  if (rawRatings.length > 0) out.safetyRatings = rawRatings;
+  return blockReason === undefined && blockReasonMessage === undefined && rawRatings.length === 0 ? null : out;
 }
 
 /** Build an error event from a top-level `error` field. */
+function isGeminiErrorCode(code: unknown): code is string | number {
+  return typeof code === "string" || (typeof code === "number" && Number.isFinite(code));
+}
+
 function errorEvent(error: unknown): GeminiErrorEvent | null {
   if (typeof error === "string") return error === "" ? null : { type: "error", message: error };
   if (!isRecord(error)) return null;
-  const message = typeof error["message"] === "string" ? error["message"] : undefined;
-  const status = typeof error["status"] === "string" ? error["status"] : undefined;
-  const code = error["code"];
-  const hasCode = typeof code === "string" || (typeof code === "number" && Number.isFinite(code));
-  return {
-    type: "error",
-    ...(message !== undefined ? { message } : {}),
-    ...(hasCode ? { code } : {}),
-    ...(status !== undefined ? { status } : {}),
-  };
+  const out: GeminiErrorEvent = { type: "error" };
+  const message = optStringField(error, "message");
+  const status = optStringField(error, "status");
+  if (message !== undefined) out.message = message;
+  if (isGeminiErrorCode(error["code"])) out.code = error["code"];
+  if (status !== undefined) out.status = status;
+  return out;
 }
 
 /** Convert one decoded Gemini SSE object into zero or more events. */

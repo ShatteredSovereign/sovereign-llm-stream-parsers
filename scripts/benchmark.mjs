@@ -50,10 +50,10 @@ const pick = (rng, list) => list[Math.floor(rng() * list.length)];
 // ---------------------------------------------------------------- stream generator
 
 const MIXED_POOL = [
-  "Hello", " world", ",", " the", " quick", "日本語", "中文字符", "한국어", "🚀", "👩‍💻", "🏳️‍🌈", "é", "ñ", " naïve",
+  "Hello", " world", ",", " the", " quick", "日本語", "中文字符", "한국어", "🚀", "\u{1F469}\u200D\u{1F4BB}", "\u{1F3F3}\uFE0F\u200D\u{1F308}", "é", "ñ", " naïve",
   "\n", '"quoted"', "\\", "\t", "€", "𝒳", "<tag>", '{"json": [1,2]}', "data: not a field", "\r",
 ];
-const UNICODE_POOL = ["日本語", "中文字符", "한국어", "🚀", "👩‍💻", "🏳️‍🌈", "€", "𝒳", "😀😃😄", "ありがとう", "العربية", "ह"];
+const UNICODE_POOL = ["日本語", "中文字符", "한국어", "🚀", "\u{1F469}\u200D\u{1F4BB}", "\u{1F3F3}\uFE0F\u200D\u{1F308}", "€", "𝒳", "😀😃😄", "ありがとう", "العربية", "ह"];
 const NAMES = ["get_weather", "search_docs", "run_sql", "create_ticket", "send_email"];
 
 /** Split a string into code points so a fragment never cuts a surrogate pair. */

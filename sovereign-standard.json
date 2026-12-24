@@ -1,0 +1,16 @@
+{
+  "security": {
+    "allowChildProcess": [
+      "src/feedbackSystem.ts"
+    ]
+  },
+  "quality": {
+    "cliFiles": [
+      "src/checkUpdate.ts",
+      "src/cliStarLinks.ts",
+      "src/feedbackBin.ts",
+      "src/feedbackCli.ts",
+      "src/feedbackSystem.ts"
+    ]
+  }
+}

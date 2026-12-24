@@ -6,8 +6,7 @@
  */
 
 import { drainTail, splitChunk } from "./framing.js";
-import { dataPayload, isRecord, parseJsonObject } from "./lines.js";
-import { tokenCount, toolCallIndex } from "./numbers.js";
+import { dataPayload, isRecord, parseJsonObject, tokenCount, toolCallIndex } from "./lines.js";
 import type { ParseOptions, ParseResult, SkipReason, StreamDecoder } from "./types.js";
 
 /** A text delta from the assistant's response. */
@@ -147,19 +146,18 @@ function usageEvent(usage: Record<string, unknown>): SseUsage {
  * `null`, `false`, `""` and other values do not: some servers send
  * `"error": null` on every chunk.
  */
+function isErrorCode(value: unknown): value is string | number {
+  return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
 function errorEvent(error: unknown): SseError | null {
   if (typeof error === "string") return error === "" ? null : { type: "error", message: error };
   if (!isRecord(error)) return null;
-  const message = error["message"];
-  const type = error["type"];
-  const code = error["code"];
-  const hasCode = typeof code === "string" || (typeof code === "number" && Number.isFinite(code));
-  return {
-    type: "error",
-    ...(typeof message === "string" ? { message } : {}),
-    ...(typeof type === "string" ? { errorType: type } : {}),
-    ...(hasCode ? { code } : {}),
-  };
+  const out: SseError = { type: "error" };
+  if (typeof error["message"] === "string") out.message = error["message"];
+  if (typeof error["type"] === "string") out.errorType = error["type"];
+  if (isErrorCode(error["code"])) out.code = error["code"];
+  return out;
 }
 
 /** Convert one entry of `delta.tool_calls` to a tool call event, or skip it. */
@@ -182,24 +180,20 @@ function toolCallEvent(entry: unknown, skip: ReportSkip): SseToolCallDelta | nul
 }
 
 /** Convert a `delta` object to reasoning, text and tool call events. */
+function pushToolCallEvents(toolCalls: unknown, skip: ReportSkip, events: SseEvent[]): void {
+  if (!Array.isArray(toolCalls)) return;
+  for (const entry of toolCalls as unknown[]) {
+    const event = toolCallEvent(entry, skip);
+    if (event) events.push(event);
+  }
+}
+
 function deltaEvents(delta: Record<string, unknown>, skip: ReportSkip): SseEvent[] {
   const events: SseEvent[] = [];
-  const reasoning =
-    typeof delta["reasoning_content"] === "string" ? delta["reasoning_content"] : delta["reasoning"];
-  if (typeof reasoning === "string" && reasoning !== "") {
-    events.push({ type: "reasoning", content: reasoning });
-  }
-  const content = delta["content"];
-  if (typeof content === "string" && content !== "") {
-    events.push({ type: "text", content });
-  }
-  const toolCalls = delta["tool_calls"];
-  if (Array.isArray(toolCalls)) {
-    for (const entry of toolCalls as unknown[]) {
-      const event = toolCallEvent(entry, skip);
-      if (event) events.push(event);
-    }
-  }
+  const reasoning = typeof delta["reasoning_content"] === "string" ? delta["reasoning_content"] : delta["reasoning"];
+  if (typeof reasoning === "string" && reasoning !== "") events.push({ type: "reasoning", content: reasoning });
+  if (typeof delta["content"] === "string" && delta["content"] !== "") events.push({ type: "text", content: delta["content"] });
+  pushToolCallEvents(delta["tool_calls"], skip, events);
   return events;
 }
 
@@ -274,16 +268,7 @@ function eventsFromLines(lines: string[], options: ParseOptions | undefined): Ss
  * @param options - Optional hooks.
  * @returns The events completed by this chunk and the new leftover text.
  *
- * @example
- * ```ts
- * const decoder = new TextDecoder();
- * let buf = "";
- * for await (const chunk of response.body) {
- *   const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
- *   buf = newBuf;
- *   // handle events
- * }
- * ```
+ * Keep one `TextDecoder` per stream and pass the returned `newBuf` into the next call.
  */
 export function parseOpenAiSseChunk(
   chunk: Uint8Array,

@@ -150,6 +150,15 @@ class ParserState<E> {
  * @param parser - The parser pair, for example `openAiSseParser` or `anthropicSseParser`.
  * @param options - Options passed to every parse and flush call.
  */
+async function* drainCursor<E, C extends StreamChunk>(cursor: ReturnType<typeof openCursor<C>>, state: ParserState<E>): AsyncGenerator<E, void, undefined> {
+  for (;;) {
+    const { done, value } = await cursor.next();
+    if (done) break;
+    if (value !== undefined) yield* state.push(value);
+  }
+}
+
+/** Iterate parsed events from a ReadableStream or sync/async iterable of chunks. */
 export async function* iterateStream<E, C extends StreamChunk = StreamChunk>(
   source: StreamSource<C>,
   parser: ChunkParser<E>,
@@ -159,12 +168,7 @@ export async function* iterateStream<E, C extends StreamChunk = StreamChunk>(
   const state = new ParserState(parser, options);
   let ended = false;
   try {
-    for (;;) {
-      const { done, value } = await cursor.next();
-      if (done) break;
-      if (value === undefined) continue;
-      yield* state.push(value);
-    }
+    yield* drainCursor(cursor, state);
     ended = true;
     yield* state.flush();
   } finally {
