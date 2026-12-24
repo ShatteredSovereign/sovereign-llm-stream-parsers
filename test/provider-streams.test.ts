@@ -90,9 +90,9 @@ describe("provider specifics", () => {
     expect(usages.map((u) => u.completionTokens)).toEqual([1, 2, 20, 20]);
   });
 
-  it("drops xAI reasoning_content: a chunk with only reasoning yields no text event", () => {
+  it("emits xAI reasoning_content as a reasoning event without leaking into text", () => {
     const line = 'data: {"choices":[{"index":0,"delta":{"reasoning_content":"thinking","role":"assistant"}}]}\n';
-    expect(runOpenAi([bytes(line)]).events).toEqual([]);
+    expect(runOpenAi([bytes(line)]).events).toEqual([{ type: "reasoning", content: "thinking" }]);
   });
 
   it("reads Gemini's finish_reason stop after a function call as a plain stop", () => {

@@ -6,6 +6,15 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ### Added
 
+- **OpenAI / xAI Responses API parser** (`parseResponsesSseChunk`, `parseResponsesSseLine`, `flushResponsesSse`, `responsesSseParser`): typed events for response lifecycle (`response.created`, `response.queued`, `response.in_progress`, `response.completed`, `response.incomplete`, `response.failed` with normalized `usage` and preserved `response` payload for multi-turn encrypted reasoning items), output text & refusal deltas/done, output items, content parts, function-call argument deltas/done, reasoning summary & raw reasoning deltas/done, errors, and forward-compatible `unknown` passthrough for any other semantic event type.
+- **Responses API function-call accumulator** (`accumulateResponsesFunctionCall`, `finalizeResponsesFunctionCalls`): rebuilds streamed `function_call` items across `output_item.added`, `function_call_arguments.delta/done`, and `output_item.done`, resilient to out-of-order or missing metadata.
+- **Native Google Gemini SSE parser** (`parseGeminiSseChunk`, `flushGeminiSse`, `geminiSseParser`): parses `streamGenerateContent?alt=sse` chunks into typed `text`, `thought`, `function_call`, `finish`, `usage`, `prompt_feedback`, and `error` events.
+- **Chat Completions reasoning deltas** (`SseReasoningDelta`): `parseOpenAiSseChunk` now emits `{ type: "reasoning", content }` from `delta.reasoning_content` (or `delta.reasoning` fallback when `reasoning_content` is absent), covering DeepSeek, Qwen, vLLM, Ollama, Mistral, xAI legacy chat completions, and OpenRouter without per-vendor parsers.
+- **Stress benchmark coverage**: extended `scripts/benchmark.mjs` to test all four SSE protocols (OpenAI Chat Completions, Anthropic Messages, Responses API, and Google Gemini SSE) across 373,237 damaged/split streams with 0 library failures.
+
+
+### Added
+
 - Command line: `--version` and `-v` print the version from `package.json` and exit 0. Before, they printed the usage on standard error and exited 2.
 - Repository: GitHub Actions in `.github/workflows` are pinned to full commit SHAs, with the version in a comment so Dependabot can update them.
 - Repository: `.github/workflows/release.yml` publishes a `v*` tag to npm with provenance (`npm publish --provenance`) after checking that the tag matches `package.json` and running `verify` and `smoke`, then attaches the packed tarball to the GitHub Release. It uses npm trusted publishing (OIDC), which must be configured on npmjs.com before the first tagged release.

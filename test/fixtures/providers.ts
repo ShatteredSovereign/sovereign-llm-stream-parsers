@@ -177,6 +177,7 @@ export const XAI_REASONING_TOOL: Fixture<SseEvent> = {
     "data: [DONE]\n\n",
   ].join(""),
   expected: [
+    { type: "reasoning", content: "The" },
     { type: "usage", promptTokens: 41, completionTokens: 1, cachedTokens: 0 },
     { type: "text", content: "Ah" },
     { type: "usage", promptTokens: 41, completionTokens: 2, cachedTokens: 0 },

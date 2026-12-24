@@ -1,50 +1,21 @@
 # sovereign-llm-stream-parsers
 
-> Zero-dependency SSE stream parsers for OpenAI-compatible and Anthropic streaming APIs, with tool-call accumulation, async-iterator and TransformStream adapters, and a partial-JSON reader for streamed tool arguments.
+> Zero-dependency TypeScript SSE stream parsers for OpenAI Chat Completions, OpenAI/xAI Responses API, Anthropic Messages, and native Google Gemini streams, with tool-call accumulators, async-iterator and TransformStream adapters, and a partial-JSON reader.
 
-Node.js 22.12 or newer. ESM only. MIT license. Published on npm as `sovereign-llm-stream-parsers`.
+## Supported SSE protocols
 
-## When to use
+- **OpenAI Chat Completions** (`parseOpenAiSseChunk`, `flushOpenAiSse`, `openAiSseParser`, `accumulateToolCallDelta`): text, reasoning (`delta.reasoning_content` / `delta.reasoning`), tool calls, finish reason, usage, errors, `[DONE]`. Covers OpenAI, DeepSeek, Mistral, Qwen, Groq, Ollama, vLLM, OpenRouter, and other OpenAI-compatible servers.
+- **OpenAI / xAI Responses API** (`parseResponsesSseChunk`, `parseResponsesSseLine`, `flushResponsesSse`, `responsesSseParser`, `accumulateResponsesFunctionCall`, `finalizeResponsesFunctionCalls`): `POST /v1/responses` streams for OpenAI, xAI (Grok), and Responses-compatible gateways, including normalized usage, preserved `response` payloads (for encrypted reasoning items), and forward-compatible `unknown` passthrough.
+- **Anthropic Messages API** (`parseAnthropicSseChunk`, `parseAnthropicSseLine`, `flushAnthropicSse`, `anthropicSseParser`, `accumulateAnthropicToolUse`): typed events and `tool_use` / `server_tool_use` accumulation.
+- **Google Gemini Native SSE** (`parseGeminiSseChunk`, `flushGeminiSse`, `geminiSseParser`): `streamGenerateContent?alt=sse` with `text`, `thought`, `function_call`, `finish`, `usage`, `prompt_feedback`, and `error` events.
+- **Partial JSON & Stream Adapters**: `parsePartialJson`, `iterateStream`, `createParserTransformStream`.
+- **Explicit non-goal**: AWS Bedrock uses binary `application/vnd.amazon.eventstream` (not SSE) and is intentionally out of scope.
 
-- You read a streaming chat completion from an OpenAI-compatible API (OpenAI, and the OpenAI-compatible endpoints of xAI and Gemini) or from the Anthropic Messages API, and need typed events from raw bytes.
-- You need to rebuild tool calls (function calls) whose arguments arrive in pieces, or read tool-call arguments that were cut off mid-stream.
-- You want to feed a `fetch` response body, a `ReadableStream` or an async iterable through a parser without handling buffers and decoding by hand.
-
-## When not to use
-
-- You use the OpenAI Responses API stream or Gemini's native format: neither is covered.
-- You need a general SSE client: only `data:` lines are read; `event:`, `id:` and `retry:` fields, multi-line `data:` events, reconnects and HTTP errors are not handled.
-- You request `n > 1`: only choice 0 is read.
-
-## Install and minimal example
-
-```sh
-npm install sovereign-llm-stream-parsers
-```
-
-```ts
-import { iterateStream, openAiSseParser } from "sovereign-llm-stream-parsers";
-
-const res = await fetch(url, options);
-if (!res.ok || !res.body) throw new Error("HTTP " + String(res.status));
-for await (const event of iterateStream(res.body, openAiSseParser)) {
-  if (event.type === "text") process.stdout.write(event.content);
-}
-```
-
-## Supported formats and limits
-
-- OpenAI-compatible chat completion streams: text, tool calls, finish reason, usage, errors and `[DONE]`.
-- Anthropic Messages API streams into typed events.
-- Chunk boundaries anywhere, including inside UTF-8 characters, CRLF and lone CR line endings.
-- `parsePartialJson` reads tool-call arguments cut off mid-stream, with a nesting depth cap.
-- Malformed `data:` lines and lines over `maxLineLength` are dropped and reported only through `onSkippedLine`.
-- Gemini thought signatures (`extra_content`) are not surfaced.
 - No runtime dependencies and no network access. It is a library; the only command line is `npx sovereign-llm-stream-parsers feedback`.
 
 ## Docs
 
-- [README](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/README.md): install, quick start, parser behavior, API, limitations and comparison
+- [README](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/README.md): install, quick start, protocol compatibility table, API, limitations and comparison
 - [CHANGELOG](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/blob/main/CHANGELOG.md): changes per version
 - [Examples](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/tree/main/examples): runnable Node.js examples
 - [Conformance fixtures](https://github.com/ShatteredSovereign/sovereign-llm-stream-parsers/tree/main/conformance): versioned JSON test vectors

@@ -6,10 +6,12 @@
 
 Small, dependency-free TypeScript parsers for the Server-Sent Events (SSE) streams that LLM APIs return, including `fetch` response bodies. They turn raw response bytes into typed events, and they include a helper that rebuilds streamed tool calls.
 
-- OpenAI-compatible chat completion streams (text, tool calls, finish reason, usage, errors, `[DONE]`)
-- Anthropic Messages API streams (typed events)
-- Tool-call accumulators for OpenAI-style deltas and Anthropic `tool_use` blocks
-- `iterateStream` and `createParserTransformStream`, which feed a `ReadableStream`, a `fetch` response body or an async iterable through either parser without threading `buf` and a decoder by hand
+- **OpenAI-compatible Chat Completions** streams (text, `reasoning_content` / `reasoning`, tool calls, finish reason, usage, errors, `[DONE]`)
+- **OpenAI / xAI Responses API** (`POST /v1/responses`) streams (lifecycle, normalized usage, encrypted reasoning preservation, text/refusal, function-call arguments, reasoning deltas, errors, and forward-compatible `unknown` passthrough)
+- **Anthropic Messages API** streams (typed events and `tool_use` / `server_tool_use` accumulation)
+- **Native Google Gemini SSE** (`streamGenerateContent?alt=sse`) streams (text, `thought`, `function_call`, `finish`, `usage`, `prompt_feedback`, `error`)
+- Tool-call accumulators for OpenAI Chat Completions, Responses API `function_call` items, and Anthropic `tool_use` blocks
+- `iterateStream` and `createParserTransformStream`, which feed a `ReadableStream`, a `fetch` response body or an async iterable through any parser without threading `buf` and a decoder by hand
 - `parsePartialJson`, which reads tool-call arguments that are still arriving or were cut off
 
 The parsers are pure functions. They do no I/O and make no network requests, so you bring your own HTTP client. There are no runtime dependencies.
@@ -371,6 +373,63 @@ for (const block of blocks.values()) {
 
 `arguments` is the raw concatenated `partial_json`; it is not parsed for you, and a tool with no arguments leaves it empty, which is why the example falls back to `"{}"`. Models can emit invalid JSON, so wrap `JSON.parse` in a `try`/`catch`.
 
+## Responses API streams (OpenAI & xAI)
+
+Both OpenAI and xAI (Grok) stream `POST /v1/responses` as typed SSE events. `parseResponsesSseChunk` (or `responsesSseParser` with `iterateStream`) parses the core semantic events into typed shapes, normalizes `response.usage` on terminal events, preserves the full `response` object (including encrypted `reasoning` items needed for multi-turn requests), and passes any other valid event type through as `{ type: "unknown", eventType, raw }` so future server tools or annotations are never silently dropped.
+
+```ts
+import {
+  accumulateResponsesFunctionCall,
+  finalizeResponsesFunctionCalls,
+  iterateStream,
+  responsesSseParser,
+  type AccumulatedResponsesFunctionCall,
+} from "sovereign-llm-stream-parsers";
+
+const calls = new Map<string, AccumulatedResponsesFunctionCall>();
+let text = "";
+
+for await (const event of iterateStream(response.body!, responsesSseParser)) {
+  if (event.type === "response.output_text.delta") text += event.delta;
+  if (event.type === "response.completed" && event.usage) {
+    console.log(event.usage.inputTokens, event.usage.outputTokens, event.usage.reasoningTokens ?? 0);
+  }
+  accumulateResponsesFunctionCall(calls, event);
+}
+
+const completedCalls = finalizeResponsesFunctionCalls(calls);
+```
+
+## Native Google Gemini streams (`streamGenerateContent?alt=sse`)
+
+`parseGeminiSseChunk` (or `geminiSseParser` with `iterateStream`) parses Gemini's native SSE format directly, preserving features that Gemini's OpenAI-compatible shim drops (`thought` parts, `thoughtsTokens`, `promptFeedback`, and structured `functionCall` parts).
+
+```ts
+import { geminiSseParser, iterateStream } from "sovereign-llm-stream-parsers";
+
+for await (const event of iterateStream(response.body!, geminiSseParser)) {
+  if (event.type === "thought") process.stderr.write(event.content);
+  if (event.type === "text") process.stdout.write(event.content);
+  if (event.type === "function_call") console.log(event.name, event.args);
+  if (event.type === "prompt_feedback" && event.blockReason) {
+    console.warn("Blocked:", event.blockReason);
+  }
+}
+```
+
+## Protocol-to-vendor compatibility
+
+Parsers are organized by **wire protocol**, not by vendor, so compatible providers work out of the box without duplicate vendor wrappers:
+
+| Protocol / Parser | Providers & Gateways |
+| --- | --- |
+| **OpenAI Chat Completions** (`openAiSseParser`) | OpenAI, DeepSeek (`reasoning_content`), Mistral (`reasoning`), Qwen, Groq, Ollama, vLLM, OpenRouter, xAI (legacy chat completions), Gemini (OpenAI-compat shim) |
+| **Responses API** (`responsesSseParser`) | OpenAI (`POST /v1/responses`), xAI Grok (`POST /v1/responses`), Responses-compatible gateways |
+| **Anthropic Messages** (`anthropicSseParser`) | Anthropic (`POST /v1/messages`) |
+| **Gemini Native SSE** (`geminiSseParser`) | Google Gemini (`streamGenerateContent?alt=sse`) |
+
+**Why AWS Bedrock is out of scope:** AWS Bedrock does not use Server-Sent Events; it uses AWS binary `application/vnd.amazon.eventstream` framing (4-byte length prefixes, binary headers, and two CRC32 checksums per frame). Keeping this library strictly SSE-only preserves a small, zero-dependency `TextDecoder` surface without mixing in a binary framing and CRC32 layer.
+
 ## API
 
 - `parseOpenAiSseChunk(chunk, buf, decoder, options?)` returns `{ events: SseEvent[], newBuf }`
@@ -380,7 +439,10 @@ for (const block of blocks.values()) {
 - `parseAnthropicSseLine(line, options?)` returns `AnthropicSseEvent | null`
 - `accumulateToolCallDelta(map, delta)` returns the updated `AccumulatedToolCall`
 - `accumulateAnthropicToolUse(map, event)` returns the updated `AccumulatedAnthropicToolUse`, or `undefined` for an event that is not about a tool block
-- `iterateStream(source, parser, options?)` returns an `AsyncGenerator` of events; `createParserTransformStream(parser, options?)` returns a `TransformStream` from chunks to events; `openAiSseParser` and `anthropicSseParser` are the parser pairs to pass
+- `parseResponsesSseChunk(chunk, buf, decoder, options?)`, `flushResponsesSse(buf, decoder, options?)`, `parseResponsesSseLine(line, options?)` for OpenAI / xAI Responses API streams
+- `accumulateResponsesFunctionCall(map, event)` and `finalizeResponsesFunctionCalls(map)` rebuild and order streamed Responses API `function_call` items
+- `parseGeminiSseChunk(chunk, buf, decoder, options?)` and `flushGeminiSse(buf, decoder, options?)` for native Google Gemini `alt=sse` streams
+- `iterateStream(source, parser, options?)` returns an `AsyncGenerator` of events; `createParserTransformStream(parser, options?)` returns a `TransformStream` from chunks to events; `openAiSseParser`, `responsesSseParser`, `anthropicSseParser`, and `geminiSseParser` are the parser pairs to pass
 - `parsePartialJson(text, options?)` returns `{ ok: true, value, complete }` or `{ ok: false }`
 
 - `buildFeedbackReport(input, context)`, `feedbackUrl(report)`, `redactText(text)` and `detectContext(name, version)` build a redacted bug report or feature request and its pre-filled GitHub link; see "Report a bug or request a feature"
@@ -394,8 +456,8 @@ What each provider's stream looks like, as far as the fixtures cover it. `test/f
 | Provider | What to expect |
 | --- | --- |
 | OpenAI | Text and tool call deltas, a `finish` event, then (with `stream_options.include_usage`) one `usage` chunk with empty `choices`, then `[DONE]`. |
-| xAI (chat completions) | `usage` only when requested: live `grok-4.3` streams on 2026-12-12 sent none by default and one usage chunk at the end with `stream_options: { include_usage: true }`. Older reports had usage on every chunk, so keep the latest `usage` event rather than adding them up. `reasoning_content` deltas are not turned into events, so a chunk with only reasoning yields nothing. A tool call arrives whole in one chunk. xAI's documentation calls this endpoint legacy; the Responses API stream it prefers is not parsed here. |
-| Gemini (OpenAI-compatible endpoint) | Tool calls have no `index`, so the events carry `indexMissing: true` and `accumulateToolCallDelta` places them by id. A function call is followed by `finish_reason: "stop"`, not `"tool_calls"`: decide whether to run tools by whether any call was accumulated, not by the reason. Gemini 3 models also attach `extra_content.google.thought_signature` to the first call of a turn; the parser does not surface it, so if you send the calls back for another turn, read it from the raw line yourself. Gemini's native `streamGenerateContent` format is not parsed. |
+| xAI (chat completions) | `usage` only when requested: live `grok-4.3` streams on 2026-12-12 sent none by default and one usage chunk at the end with `stream_options: { include_usage: true }`. Older reports had usage on every chunk, so keep the latest `usage` event rather than adding them up. `reasoning_content` deltas are emitted as `{ type: "reasoning", content }` events without leaking into `text`. A tool call arrives whole in one chunk. For xAI's preferred `POST /v1/responses` stream (including encrypted reasoning items), use `parseResponsesSseChunk` / `responsesSseParser`. |
+| Gemini (OpenAI-compatible endpoint) | Tool calls have no `index`, so the events carry `indexMissing: true` and `accumulateToolCallDelta` places them by id. A function call is followed by `finish_reason: "stop"`, not `"tool_calls"`: decide whether to run tools by whether any call was accumulated, not by the reason. Gemini 3 models also attach `extra_content.google.thought_signature` to the first call of a turn; the parser does not surface it, so if you send the calls back for another turn, read it from the raw line yourself. For Gemini's native `streamGenerateContent?alt=sse` format (including `thought` parts and `promptFeedback`), use `parseGeminiSseChunk` / `geminiSseParser`. |
 | Anthropic | `ping` events anywhere, an `error` event (for example `overloaded_error`) in place of the rest of the stream, and no `[DONE]`: the stream ends after `message_stop`. |
 
 ## Limitations
@@ -405,7 +467,7 @@ What each provider's stream looks like, as far as the fixtures cover it. `test/f
 - **Skipping, not failing.** Malformed `data:` lines, and lines longer than `maxLineLength`, are dropped. They are reported only if you pass `onSkippedLine`.
 - **Errors are events, not exceptions.** A mid-stream `data: {"error": ...}` becomes an `error` event (see "Errors in the stream"), but `event: error` lines are ignored, and the parser does not stop after an error or after `[DONE]`.
 - **Shape checks are shallow.** The OpenAI parser reads the fields it needs and ignores wrongly typed ones. The Anthropic parser checks only for an object with a string `type`.
-- **Provider coverage.** The parsers handle the OpenAI chat completions and Anthropic Messages stream formats. They do not cover the OpenAI Responses API stream, Gemini's native format, or reasoning-specific fields beyond what the types list. OpenAI-compatible servers that deviate from the format may not parse.
+- **Provider coverage.** The parsers cover four SSE protocols: OpenAI Chat Completions (with `reasoning_content` / `reasoning`), OpenAI / xAI Responses API, Anthropic Messages, and native Google Gemini (`alt=sse`). Non-SSE binary protocols such as AWS Bedrock (`application/vnd.amazon.eventstream`) are intentionally out of scope. OpenAI-compatible servers that deviate from the wire format may not parse.
 - **Partly checked against live APIs.** Besides hand-written fixtures that follow the documented formats, the tests replay streams recorded from the live Anthropic, Gemini (OpenAI-compatible), OpenAI and xAI APIs on 2026-12-12. Providers change their streams; a recording shows what one model sent on one day.
 - **Gemini thought signatures are not surfaced.** `extra_content` on a Gemini tool call is dropped, including the `thought_signature` that Gemini 3 asks you to send back with the call on the next turn.
 
@@ -458,9 +520,9 @@ When to pick which:
 
 - **eventsource-parser** if you need full SSE framing for any kind of server-sent events, not LLM-specific events.
 - **The Vercel AI SDK** if you want a whole client that calls models, runs tools and streams to a UI. It is much larger than a parser.
-- **llm-sse** if you want one event shape across OpenAI Responses, chat completions, Anthropic and Gemini. This package covers two formats and stays close to each one's wire shape.
+- **llm-sse** if you want one unified event shape across providers. This package covers all four SSE formats (OpenAI Chat Completions, Responses API, Anthropic Messages, and native Gemini) while staying close to each protocol's wire shape.
 - **partial-json** if you only need partial JSON and are fine with exceptions and a smaller feature set around it.
-- **This package** if you want a small, dependency-free parser for OpenAI-compatible or Anthropic streams, with tool-call accumulation, stream adapters and partial JSON in one place.
+- **This package** if you want small, dependency-free parsers for OpenAI Chat Completions, OpenAI/xAI Responses API, Anthropic Messages, and native Gemini SSE streams, with tool-call accumulators, stream adapters, and partial JSON in one place.
 
 ## Prior art and credits
 

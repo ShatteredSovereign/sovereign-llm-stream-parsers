@@ -9,6 +9,17 @@ import {
   createParserTransformStream,
   iterateStream,
   openAiSseParser,
+  responsesSseParser,
+  geminiSseParser,
+  parseResponsesSseChunk,
+  flushResponsesSse,
+  accumulateResponsesFunctionCall,
+  finalizeResponsesFunctionCalls,
+  parseGeminiSseChunk,
+  flushGeminiSse,
+  type AccumulatedResponsesFunctionCall,
+  type ResponsesSseEvent,
+  type GeminiSseEvent,
   parsePartialJson,
   type PartialJsonResult,
   flushAnthropicSse,
@@ -116,4 +127,32 @@ export function anthropicEvents(body: ReadableStream<Uint8Array>): ReadableStrea
 export function partialArguments(args: string): string {
   const result: PartialJsonResult = parsePartialJson(args, { maxDepth: 32 });
   return result.ok ? JSON.stringify(result.value) + (result.complete ? "" : " (partial)") : "(unreadable)";
+}
+
+export async function readResponses(body: ReadableStream<Uint8Array>): Promise<{ text: string; calls: AccumulatedResponsesFunctionCall[] }> {
+  let text = "";
+  const calls = new Map<string, AccumulatedResponsesFunctionCall>();
+  for await (const evt of iterateStream(body, responsesSseParser)) {
+    if (evt.type === "response.output_text.delta") text += evt.delta;
+    accumulateResponsesFunctionCall(calls, evt);
+  }
+  const dec = new TextDecoder();
+  const r = parseResponsesSseChunk(new Uint8Array(), "", dec);
+  flushResponsesSse(r.newBuf, dec);
+  return { text, calls: finalizeResponsesFunctionCalls(calls) };
+}
+
+export async function readGemini(body: ReadableStream<Uint8Array>): Promise<string> {
+  let text = "";
+  const reader = body.pipeThrough(createParserTransformStream(geminiSseParser)).getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const evt: GeminiSseEvent = value;
+    if (evt.type === "text" || evt.type === "thought") text += evt.content;
+  }
+  const dec = new TextDecoder();
+  const r = parseGeminiSseChunk(new Uint8Array(), "", dec);
+  flushGeminiSse(r.newBuf, dec);
+  return text;
 }
