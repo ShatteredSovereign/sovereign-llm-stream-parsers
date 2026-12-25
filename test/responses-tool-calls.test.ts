@@ -144,4 +144,61 @@ describe("accumulateResponsesFunctionCall & finalizeResponsesFunctionCalls", () 
     expect(finalizeResponsesFunctionCalls(acc)).toHaveLength(3);
     expect(({} as Record<string, unknown>)["safe"]).toBeUndefined();
   });
+
+  it("keeps distinct item_ids at the same output_index separate instead of merging arguments", () => {
+    const acc = new Map<string, AccumulatedResponsesFunctionCall>();
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { type: "function_call", id: "fc_1", call_id: "call_1", name: "first" },
+    });
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.function_call_arguments.delta",
+      item_id: "fc_1",
+      output_index: 0,
+      delta: '{"a":1}',
+    });
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.function_call_arguments.delta",
+      item_id: "fc_2",
+      output_index: 0,
+      delta: '{"b":2}',
+    });
+
+    expect(acc.size).toBe(2);
+    expect(acc.get("fc_1")?.arguments).toBe('{"a":1}');
+    expect(acc.get("fc_2")?.arguments).toBe('{"b":2}');
+  });
+
+  it("does not overwrite literal fn_N or output_index:N item_ids with synthetic fallback keys", () => {
+    const acc = new Map<string, AccumulatedResponsesFunctionCall>();
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.output_item.added",
+      item: { type: "function_call", id: "fn_2", call_id: "call_literal", name: "literal_fn" },
+    });
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.output_item.added",
+      item: { type: "function_call", id: "fn_2#1", call_id: "call_literal_2", name: "literal_fn_2" },
+    });
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.function_call_arguments.delta",
+      delta: '{"unidentified":true}',
+    });
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.output_item.added",
+      item: { type: "function_call", id: "output_index:0", call_id: "call_oi", name: "literal_oi" },
+    });
+    accumulateResponsesFunctionCall(acc, {
+      type: "response.function_call_arguments.delta",
+      output_index: 0,
+      delta: '{"fallback":true}',
+    });
+
+    expect(acc.size).toBe(5);
+    expect(acc.get("fn_2")?.name).toBe("literal_fn");
+    expect(acc.get("fn_2")?.arguments).toBe("");
+    expect(acc.get("fn_2#1")?.name).toBe("literal_fn_2");
+    expect(acc.get("output_index:0")?.name).toBe("literal_oi");
+    expect(acc.get("output_index:0")?.arguments).toBe("");
+  });
 });

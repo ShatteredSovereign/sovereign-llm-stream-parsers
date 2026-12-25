@@ -29,6 +29,20 @@ export interface AccumulatedResponsesFunctionCall {
 }
 
 /** Look up an existing entry by outputIndex, promoting its key to `itemId` if one arrived later. */
+/** Promote an untitled `output_index:N` entry to `itemId` when an id arrives later. */
+function promoteFallback(
+  acc: Map<string, AccumulatedResponsesFunctionCall>,
+  fallbackKey: string,
+  entry: AccumulatedResponsesFunctionCall,
+  itemId: string | undefined,
+): AccumulatedResponsesFunctionCall {
+  if (!itemId) return entry;
+  acc.delete(fallbackKey);
+  entry.id = itemId;
+  acc.set(itemId, entry);
+  return entry;
+}
+
 function findByOutputIndex(
   acc: Map<string, AccumulatedResponsesFunctionCall>,
   itemId: string | undefined,
@@ -36,16 +50,9 @@ function findByOutputIndex(
 ): AccumulatedResponsesFunctionCall | undefined {
   const fallbackKey = `output_index:${String(outputIndex)}`;
   const byFallback = acc.get(fallbackKey);
-  if (byFallback) {
-    if (itemId) {
-      acc.delete(fallbackKey);
-      byFallback.id = itemId;
-      acc.set(itemId, byFallback);
-    }
-    return byFallback;
-  }
+  if (byFallback && byFallback.id === "") return promoteFallback(acc, fallbackKey, byFallback, itemId);
   for (const entry of acc.values()) {
-    if (entry.outputIndex === outputIndex) return entry;
+    if (entry.outputIndex === outputIndex && (!itemId || entry.id === "")) return entry;
   }
   return undefined;
 }
@@ -62,9 +69,21 @@ function findByItemId(
   return existing;
 }
 
-function entryKey(itemId: string | undefined, outputIndex: number | undefined, size: number): string {
+function uniqueFallbackKey(acc: ReadonlyMap<string, AccumulatedResponsesFunctionCall>, base: string): string {
+  if (!acc.has(base)) return base;
+  let suffix = 1;
+  while (acc.has(`${base}#${String(suffix)}`)) suffix += 1;
+  return `${base}#${String(suffix)}`;
+}
+
+function entryKey(
+  acc: ReadonlyMap<string, AccumulatedResponsesFunctionCall>,
+  itemId: string | undefined,
+  outputIndex: number | undefined,
+): string {
   if (itemId) return itemId;
-  return outputIndex !== undefined ? `output_index:${String(outputIndex)}` : `fn_${String(size)}`;
+  const base = outputIndex !== undefined ? `output_index:${String(outputIndex)}` : `fn_${String(acc.size)}`;
+  return uniqueFallbackKey(acc, base);
 }
 
 function findOrCreate(
@@ -82,7 +101,7 @@ function findOrCreate(
     ...(outputIndex !== undefined ? { outputIndex } : {}),
     complete: false,
   };
-  acc.set(entryKey(itemId, outputIndex, acc.size), entry);
+  acc.set(entryKey(acc, itemId, outputIndex), entry);
   return entry;
 }
 

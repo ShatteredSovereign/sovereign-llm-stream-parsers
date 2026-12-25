@@ -24,4 +24,50 @@ describe("accumulateToolCallDelta", () => {
     expect(acc.get(0)!.name).toBe("tool_a");
     expect(acc.get(1)!.name).toBe("tool_b");
   });
+
+  it("does not collide unindexed deltas after a Number.MAX_SAFE_INTEGER index", () => {
+    const acc = new Map<number, AccumulatedToolCall>();
+    accumulateToolCallDelta(acc, {
+      type: "tool_call",
+      index: 0,
+      id: "call_zero",
+      functionName: "zero",
+      argumentsFragment: '{"z":0}',
+    });
+    accumulateToolCallDelta(acc, {
+      type: "tool_call",
+      index: Number.MAX_SAFE_INTEGER - 1,
+      id: "call_near_max",
+      functionName: "near_max",
+      argumentsFragment: '{"n":1}',
+    });
+    accumulateToolCallDelta(acc, {
+      type: "tool_call",
+      index: Number.MAX_SAFE_INTEGER,
+      id: "call_max",
+      functionName: "extreme",
+      argumentsFragment: '{"x":1}',
+    });
+    accumulateToolCallDelta(acc, {
+      type: "tool_call",
+      index: 0,
+      indexMissing: true,
+      id: "call_a",
+      functionName: "alpha",
+      argumentsFragment: '{"a":1}',
+    });
+    accumulateToolCallDelta(acc, {
+      type: "tool_call",
+      index: 0,
+      indexMissing: true,
+      id: "call_b",
+      functionName: "beta",
+      argumentsFragment: '{"b":2}',
+    });
+
+    expect(acc.size).toBe(5);
+    const ids = [...acc.values()].map((c) => c.id);
+    expect(ids).toEqual(["call_zero", "call_near_max", "call_max", "call_a", "call_b"]);
+    expect([...acc.values()].map((c) => c.arguments)).toEqual(['{"z":0}', '{"n":1}', '{"x":1}', '{"a":1}', '{"b":2}']);
+  });
 });

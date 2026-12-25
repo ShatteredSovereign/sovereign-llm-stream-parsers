@@ -49,12 +49,27 @@ function remember(acc: Calls, cursor: Cursor, id: string, key: number): void {
   else cursor.byId.set(id, key);
 }
 
+/** Find a safe, unused non-negative integer key starting at `start`, falling back to 0 on overflow. */
+function nextFreeKey(acc: Calls, start: number): number {
+  let candidate = start;
+  while (acc.has(candidate)) {
+    candidate = candidate < Number.MAX_SAFE_INTEGER ? candidate + 1 : 0;
+  }
+  return candidate;
+}
+
+/** Advance `cursor.next` past `key` without overflowing `Number.MAX_SAFE_INTEGER`. */
+function advanceNext(current: number, key: number): number {
+  if (!Number.isSafeInteger(key) || key >= Number.MAX_SAFE_INTEGER) return current;
+  return Math.max(current, key + 1);
+}
+
 /** Build a cursor from what `acc` holds now. */
 function buildCursor(acc: Calls): Cursor {
   const cursor: Cursor = { size: acc.size, latest: undefined, next: 0, byId: new Map(), ambiguous: false };
   for (const [key, call] of acc) {
     cursor.latest = key;
-    cursor.next = Math.max(cursor.next, key + 1);
+    cursor.next = advanceNext(cursor.next, key);
     remember(acc, cursor, call.id, key);
   }
   return cursor;
@@ -99,9 +114,9 @@ function scanForId(acc: Calls, id: string): number | undefined {
  */
 function unindexedKey(acc: Calls, cursor: Cursor, delta: SseToolCallDelta): number {
   if (cursor.latest === undefined) return 0;
-  if (delta.id) return keyOfId(acc, cursor, delta.id) ?? cursor.next;
+  if (delta.id) return keyOfId(acc, cursor, delta.id) ?? nextFreeKey(acc, cursor.next);
   const latest = acc.get(cursor.latest);
-  if (delta.functionName && latest?.name !== "") return cursor.next;
+  if (delta.functionName && latest?.name !== "") return nextFreeKey(acc, cursor.next);
   return cursor.latest;
 }
 /**
@@ -140,7 +155,7 @@ export function accumulateToolCallDelta(acc: Calls, delta: SseToolCallDelta): Ac
     acc.set(key, entry);
     cursor.size = acc.size;
     cursor.latest = key;
-    cursor.next = Math.max(cursor.next, key + 1);
+    cursor.next = advanceNext(cursor.next, key);
   }
   if (delta.id) {
     entry.id = delta.id;
