@@ -344,7 +344,7 @@ export interface CheckUpdateIo {
 /**
  * Help for the `check-update` command.
  *
- * @param command - How the tool is run, for example `npx sovereign-repo-guardrails`.
+ * @param command - How the tool is run, for example `npx sovereign-llm-stream-parsers`.
  */
 export function checkUpdateUsage(command: string, name: string): string {
   return (
@@ -363,10 +363,17 @@ export function checkUpdateUsage(command: string, name: string): string {
 /** Parsed `check-update` arguments. */
 type Request = { readonly kind: "help" } | { readonly kind: "run"; readonly json: boolean } | { readonly kind: "error"; readonly message: string };
 
+function helpRequest(argv: readonly string[]): Request | undefined {
+  if (!argv.includes("--help") && !argv.includes("-h")) return undefined;
+  if (argv.length !== 1) return { kind: "error", message: "check-update --help does not accept extra arguments" };
+  return { kind: "help" };
+}
+
 function parseCheckUpdateArgs(argv: readonly string[]): Request {
+  const help = helpRequest(argv);
+  if (help !== undefined) return help;
   let json = false;
   for (const arg of argv) {
-    if (arg === "--help" || arg === "-h") return { kind: "help" };
     if (arg === "--json") json = true;
     else return { kind: "error", message: "check-update does not accept " + JSON.stringify(arg) };
   }

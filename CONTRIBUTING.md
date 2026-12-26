@@ -33,6 +33,9 @@ Ubuntu and Windows are the required CI platforms: a pull request can merge only 
 | `src/framing.ts` | Internal. Turns decoded text into complete lines within the `maxLineLength` limit: where a line ends, the leftover buffer, and what happens to a line that is too long. Not exported from the package. |
 | `src/numbers.ts` | Internal. Reads server-controlled numbers safely: `tokenCount` and `toolCallIndex`. Not exported from the package. |
 | `src/lines.ts` | Internal `data:` payload and JSON-object helpers shared by the parsers. Not exported from the package. |
+| `src/jsonSafe.ts` | Internal. Depth, control-character and prototype-safe JSON checks for SSE `data:` payloads. Not exported from the package. |
+| `src/parseGuard.ts` | Internal. Fail-closed `TypeError` checks for public parse and flush arguments. Not exported from the package. |
+| `src/cliDispatch.ts` | Internal. Classifies root CLI arguments so `--help` and `--version` reject trailing tokens. Not exported from the package. |
 
 Tests live in `test/`, one file per concern. They use no mocks: every module is a pure function over bytes and strings.
 

@@ -4,6 +4,21 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+
+- Hostile-input guards on every SSE parser (OpenAI Chat Completions, Anthropic Messages, native Gemini, OpenAI/xAI Responses): `data:` payloads nested deeper than 64 levels are skipped as `"too-deep"`; a raw C0/DEL byte on a `data:` line is skipped as `"invalid-control"`; parsed objects are copied with `defineProperty` so `__proto__`, `constructor` and `prototype` stay own properties. Escaped controls inside JSON strings stay plain data.
+- Public parse, flush and line entry points throw `TypeError` for a non-`Uint8Array` chunk, a non-string `buf` or `line`, or a decoder without `decode`.
+- Dedicated fuzz and hostile-stream regression tests, plus built-binary CLI tests that invoke `dist/feedbackBin.js` with `process.execPath`.
+
+### Changed
+
+- The command line treats `help` as help, and `--help`, `-h`, `help`, `--version` and `-v` succeed only as the sole argument. Extra tokens, unknown flags and missing flag values exit 2 with a stderr message and no stack trace. The same rule applies to `feedback --help`, `check-update --help` and `update --help`.
+- Process-level tests build with the local TypeScript compiler through `process.execPath` instead of spawning `npm`.
+
+### Fixed
+
+- `--help extra`, `-h extra`, `check-update --help extra` and `update --help --json` previously printed help and exited 0. They now exit 2.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

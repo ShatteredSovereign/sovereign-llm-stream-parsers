@@ -10,7 +10,7 @@
  */
 
 import { drainTail, splitChunk } from "./framing.js";
-import { dataPayload, isRecord, parseJsonObject, tokenCount } from "./lines.js";
+import { dataLinePayload, isRecord, parseJsonObject, tokenCount } from "./lines.js";
 import type { ParseOptions, ParseResult, StreamDecoder } from "./types.js";
 
 /** A regular text fragment from a Gemini candidate part. */
@@ -237,7 +237,7 @@ function eventsFromChunk(obj: Record<string, unknown>): GeminiSseEvent[] {
 function eventsFromLines(lines: string[], options: ParseOptions | undefined): GeminiSseEvent[] {
   const events: GeminiSseEvent[] = [];
   for (const line of lines) {
-    const payload = dataPayload(line);
+    const payload = dataLinePayload(line, options);
     if (!payload || payload === "[DONE]") continue;
     const obj = parseJsonObject(payload, line, options);
     if (obj) events.push(...eventsFromChunk(obj));

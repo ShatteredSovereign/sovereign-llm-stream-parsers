@@ -322,6 +322,10 @@ describe("applyUpdate and handleUpdateCommand", () => {
     expect(await handleUpdateCommand("update", ["--bogus"], { pkg, io: u.io })).toBe(2);
     expect(u.stderr()).toContain("Unknown option");
 
+    const extra = makeIo();
+    expect(await handleUpdateCommand("check-update", ["--help", "--json"], { pkg, io: extra.io })).toBe(2);
+    expect(extra.stderr()).toContain("does not accept extra arguments");
+
     const d = makeIo();
     expect(await handleUpdateCommand("check-update", ["--dry-run"], { pkg, io: d.io })).toBe(2);
     expect(d.stderr()).toContain("--dry-run requires --apply");

@@ -5,10 +5,11 @@
  */
 import { beforeAll as before, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { buildDist } from "./helpers/build.js";
 import {
   ISSUES_URL,
   processTerminalFacts,
@@ -114,8 +115,7 @@ describe("command-line process output", () => {
   const cli = path.join(root, "dist/feedbackBin.js");
 
   before(() => {
-    const built = spawnSync("npm", ["run", "build"], { cwd: root, stdio: "ignore", shell: process.platform === "win32" });
-    expect(built.status).toBe(0);
+    buildDist(root);
   });
 
   // spawnSync pipes stdout and stdin, so these are the non-TTY cases.
@@ -147,7 +147,9 @@ describe("command-line process output", () => {
      * pipe, so script sees a terminal on its own stdout too.
      */
     function tty(args: string[], env: Record<string, string> = {}): string {
-      const dir = mkdtempSync(path.join(tmpdir(), "cli-tty-"));
+      const dir = realpathSync(mkdtempSync(path.join(tmpdir(), "cli-tty-")));
+      const tmpRoot = realpathSync(tmpdir());
+      expect(dir === tmpRoot || dir.startsWith(tmpRoot + path.sep)).toBe(true);
       const typescript = path.join(dir, "typescript.txt");
       try {
         const quote = (s: string): string => "'" + s.replace(/'/g, "'\\''") + "'";

@@ -6,7 +6,7 @@
  */
 
 import { drainTail, splitChunk } from "./framing.js";
-import { dataPayload, isRecord, parseJsonObject, tokenCount, toolCallIndex } from "./lines.js";
+import { dataLinePayload, isRecord, parseJsonObject, tokenCount, toolCallIndex } from "./lines.js";
 import type { ParseOptions, ParseResult, SkipReason, StreamDecoder } from "./types.js";
 
 /** A text delta from the assistant's response. */
@@ -241,7 +241,7 @@ function eventsFromChunk(obj: Record<string, unknown>, skip: ReportSkip): SseEve
 function eventsFromLines(lines: string[], options: ParseOptions | undefined): SseEvent[] {
   const events: SseEvent[] = [];
   for (const line of lines) {
-    const payload = dataPayload(line);
+    const payload = dataLinePayload(line, options);
     if (payload === null) continue;
     if (payload === "[DONE]") {
       events.push({ type: "done" });

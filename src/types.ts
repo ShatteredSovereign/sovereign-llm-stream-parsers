@@ -36,6 +36,14 @@ export type SkipReason =
   | "invalid-json"
   /** The payload is valid JSON but not an object (for example `null` or `5`). */
   | "not-an-object"
+  /** The payload nests objects or arrays deeper than 64 levels. */
+  | "too-deep"
+  /**
+   * The `data:` line contains a raw C0 control character other than tab, or a
+   * DEL. The line is dropped without being parsed. Escaped controls inside
+   * JSON strings (`\u0000`) stay plain data.
+   */
+  | "invalid-control"
   /** (Anthropic, Responses) The object has no non-empty string `type` field. */
   | "missing-type"
   /**

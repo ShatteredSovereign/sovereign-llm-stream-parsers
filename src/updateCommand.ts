@@ -41,15 +41,29 @@ interface UpdateFlags {
   readonly error?: string;
 }
 
+function helpExtraError(command: "check-update" | "update", args: readonly string[], help: boolean): string | undefined {
+  if (!help) return undefined;
+  if (args.every((a) => a === "-h" || a === "--help")) return undefined;
+  return `${command} --help does not accept extra arguments`;
+}
+
+function flagUsageError(command: "check-update" | "update", args: readonly string[], dryRun: boolean, flags: ReadonlySet<string>): string | undefined {
+  const unknown = args.find((a) => !ALLOWED_FLAGS.has(a));
+  if (unknown !== undefined) return `Unknown option for ${command}: ${unknown}`;
+  if (command === "check-update" && dryRun && !flags.has("--apply")) {
+    return "--dry-run requires --apply (or use the update command)";
+  }
+  return undefined;
+}
+
 function parseUpdateFlags(command: "check-update" | "update", args: readonly string[]): UpdateFlags {
   const flags = new Set(args);
   const base = { help: flags.has("-h") || flags.has("--help"), json: flags.has("--json"), dryRun: flags.has("--dry-run") };
+  const extra = helpExtraError(command, args, base.help);
+  if (extra !== undefined) return { ...base, apply: false, error: extra };
   if (base.help) return { ...base, apply: false };
-  const unknown = args.find((a) => !ALLOWED_FLAGS.has(a));
-  if (unknown !== undefined) return { ...base, apply: false, error: `Unknown option for ${command}: ${unknown}` };
-  if (command === "check-update" && base.dryRun && !flags.has("--apply")) {
-    return { ...base, apply: false, error: "--dry-run requires --apply (or use the update command)" };
-  }
+  const error = flagUsageError(command, args, base.dryRun, flags);
+  if (error !== undefined) return { ...base, apply: false, error };
   return { ...base, apply: command === "update" || flags.has("--apply") };
 }
 
@@ -136,13 +150,13 @@ export async function handleUpdateCommand(
   const { pkg, io } = ctx;
   const options = ctx.options ?? {};
   const flags = parseUpdateFlags(command, args);
-  if (flags.help) {
-    io.out(updateUsage(options.command ?? pkg.name, pkg.name));
-    return CHECK_UPDATE_OK;
-  }
   if (flags.error !== undefined) {
     io.err(flags.error + "\n");
     return CHECK_UPDATE_USAGE;
+  }
+  if (flags.help) {
+    io.out(updateUsage(options.command ?? pkg.name, pkg.name));
+    return CHECK_UPDATE_OK;
   }
   const result = await checkForUpdate(pkg, options);
   const canApply = flags.apply && result.status === "update-available" && result.updateAvailable;
