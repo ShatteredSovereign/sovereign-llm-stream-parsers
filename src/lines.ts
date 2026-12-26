@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { hasDisallowedRawControl, readSafeJsonObject } from "./jsonSafe.js";
 import type { ParseOptions } from "./types.js";
 
 /** True when `value` is a non-null, non-array object. */
@@ -24,6 +25,21 @@ export function dataPayload(line: string): string | null {
 }
 
 /**
+ * Like {@link dataPayload}, but skip and report a `data:` line that carries a
+ * raw C0 control (other than tab) or DEL.
+ */
+export function dataLinePayload(line: unknown, options: ParseOptions | undefined): string | null {
+  if (typeof line !== "string") throw new TypeError("line must be a string");
+  const payload = dataPayload(line);
+  if (payload === null) return null;
+  if (hasDisallowedRawControl(line)) {
+    options?.onSkippedLine?.({ line: line.trim().slice(0, 200), reason: "invalid-control" });
+    return null;
+  }
+  return payload;
+}
+
+/**
  * Parse a `data:` payload as a JSON object.
  *
  * Returns the object, or `null` after reporting the skip through
@@ -34,19 +50,12 @@ export function parseJsonObject(
   line: string,
   options: ParseOptions | undefined,
 ): Record<string, unknown> | null {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(payload);
-  } catch {
-    // Malformed JSON is expected on a lossy stream; it is reported, not thrown.
-    options?.onSkippedLine?.({ line: line.trim(), reason: "invalid-json" });
+  const result = readSafeJsonObject(payload);
+  if (!result.ok) {
+    options?.onSkippedLine?.({ line: line.trim(), reason: result.reason });
     return null;
   }
-  if (!isRecord(parsed)) {
-    options?.onSkippedLine?.({ line: line.trim(), reason: "not-an-object" });
-    return null;
-  }
-  return parsed;
+  return result.value;
 }
 
 /** A token count from the stream as a whole number between 0 and Number.MAX_SAFE_INTEGER, or undefined. */

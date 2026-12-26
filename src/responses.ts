@@ -5,7 +5,7 @@
  */
 
 import { drainTail, splitChunk } from "./framing.js";
-import { dataPayload, isRecord, parseJsonObject, tokenCount } from "./lines.js";
+import { dataLinePayload, isRecord, parseJsonObject, tokenCount } from "./lines.js";
 import type { ParseOptions, ParseResult, StreamDecoder } from "./types.js";
 import type {
   ResponsesUsage,
@@ -287,7 +287,7 @@ export function parseResponsesSseLine(
   line: string,
   options?: ParseOptions,
 ): ResponsesSseEvent | null {
-  const payload = dataPayload(line);
+  const payload = dataLinePayload(line, options);
   if (!payload || payload === "[DONE]") return null;
   const obj = parseJsonObject(payload, line, options);
   if (!obj) return null;

@@ -146,6 +146,13 @@ describe("feedback command: flags", () => {
     expect(feedbackUsage("npx x")).toContain("Usage: npx x feedback [options]");
   });
 
+  it("rejects extra arguments after --help", async () => {
+    const h = harness();
+    expect(await run(h, ["--help", "--bug"])).toBe(FEEDBACK_USAGE_ERROR);
+    expect(h.err.join("")).toContain("does not accept extra arguments");
+    expect(h.out.join("")).toBe("");
+  });
+
   it("uses a custom command name in its help", async () => {
     const h = harness();
     await runFeedback(["-h"], h.io, h.runtime, "npx custom");

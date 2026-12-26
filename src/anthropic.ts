@@ -14,7 +14,7 @@
  */
 
 import { drainTail, splitChunk } from "./framing.js";
-import { dataPayload, parseJsonObject } from "./lines.js";
+import { dataLinePayload, parseJsonObject } from "./lines.js";
 import type { ParseOptions, ParseResult, StreamDecoder } from "./types.js";
 
 /** Content block types the API documents. */
@@ -119,7 +119,7 @@ export function parseAnthropicSseLine(
   line: string,
   options?: ParseOptions,
 ): AnthropicSseEvent | null {
-  const payload = dataPayload(line);
+  const payload = dataLinePayload(line, options);
   if (!payload || payload === "[DONE]") return null;
   const obj = parseJsonObject(payload, line, options);
   if (!obj) return null;

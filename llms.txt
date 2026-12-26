@@ -11,7 +11,7 @@
 - **Partial JSON & Stream Adapters**: `parsePartialJson`, `iterateStream`, `createParserTransformStream`.
 - **Explicit non-goal**: AWS Bedrock uses binary `application/vnd.amazon.eventstream` (not SSE) and is intentionally out of scope.
 
-- No runtime dependencies and no network access. It is a library; the only command line is `npx sovereign-llm-stream-parsers feedback`.
+- No runtime dependencies and no network access. It is a library; the command line is `npx sovereign-llm-stream-parsers feedback` (also `check-update` and `update`). SSE only: NDJSON is not parsed. Hostile `data:` lines (invalid JSON, non-objects, nesting deeper than 64, control characters, lines over `maxLineLength`) are skipped and can be observed with `onSkippedLine`.
 
 ## Docs
 

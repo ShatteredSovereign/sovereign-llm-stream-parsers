@@ -6,6 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { buildDist } from "./helpers/build.js";
 
 const root = path.join(import.meta.dirname, "..");
 const cli = path.join(root, "dist", "feedbackBin.js");
@@ -18,8 +19,7 @@ function run(args: string[]): { stdout: string; stderr: string; status: number |
 
 describe("command-line version", () => {
   beforeAll(() => {
-    const built = spawnSync("npm", ["run", "build"], { cwd: root, stdio: "ignore", shell: process.platform === "win32" });
-    expect(built.status).toBe(0);
+    buildDist(root);
   }, 120_000);
 
   it.each(["--version", "-v"])("%s prints the package.json version and exits 0", (flag) => {

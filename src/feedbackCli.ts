@@ -270,6 +270,15 @@ async function deliver(report: FeedbackReport, flags: Flags, io: FeedbackIo, run
   return FEEDBACK_OK;
 }
 
+function showFeedbackHelp(argv: readonly string[], io: FeedbackIo, command: string): number {
+  if (argv.some((arg) => arg !== "-h" && arg !== "--help")) {
+    io.err("feedback --help does not accept extra arguments\n\n" + feedbackUsage(command));
+    return FEEDBACK_USAGE_ERROR;
+  }
+  io.out(io.starLinks === true ? feedbackUsage(command) + STAR_LINKS_HELP + "\n" : feedbackUsage(command));
+  return FEEDBACK_OK;
+}
+
 /**
  * Run the feedback command.
  *
@@ -287,10 +296,7 @@ export async function runFeedback(argv: readonly string[], io: FeedbackIo, runti
     io.err((error as Error).message + "\n\n" + feedbackUsage(command));
     return FEEDBACK_USAGE_ERROR;
   }
-  if (flags.help === true) {
-    io.out(io.starLinks === true ? feedbackUsage(command) + STAR_LINKS_HELP + "\n" : feedbackUsage(command));
-    return FEEDBACK_OK;
-  }
+  if (flags.help === true) return showFeedbackHelp(argv, io, command);
   const input = await collect(flags, io, runtime);
   if ("problem" in input) {
     io.err(input.problem + "\n");

@@ -80,7 +80,7 @@ const { events, newBuf } = parseOpenAiSseChunk(chunk, buf, decoder);
 - Pass `newBuf` back in on the next call. Start with `""`.
 - A line ends at LF, CRLF or a lone CR, as the SSE specification says, however the stream is cut into chunks.
 - Lines that are not `data:` lines (comments, `event:` lines, blanks) are ignored. That is normal SSE framing.
-- A `data:` line whose JSON is invalid, is not an object, or (Anthropic) has no string `type` is skipped. Pass `onSkippedLine` to see each one (see "Skipped lines").
+- A `data:` line whose JSON is invalid, is not an object, nests deeper than 64 levels, carries a disallowed control character, or (Anthropic / Responses) has no string `type` is skipped. Pass `onSkippedLine` to see each one (see "Skipped lines"). The parsers read SSE, not NDJSON.
 
 ## OpenAI-compatible streams
 
@@ -192,7 +192,9 @@ parseOpenAiSseChunk(chunk, buf, decoder, {
 });
 ```
 
-`reason` is `"invalid-json"`, `"not-an-object"`, `"missing-type"` (Anthropic only), `"invalid-tool-call-index"` (OpenAI only, for one entry of a line), `"non-primary-choice"` (OpenAI only, once per line) or `"line-too-long"` (see "Line length limit"). Blank lines, comments, `event:` lines and `[DONE]` are not reported. An exception thrown by the callback propagates to the caller.
+`reason` is `"invalid-json"`, `"not-an-object"`, `"too-deep"`, `"invalid-control"`, `"missing-type"` (Anthropic and Responses), `"invalid-tool-call-index"` (OpenAI only, for one entry of a line), `"non-primary-choice"` (OpenAI only, once per line) or `"line-too-long"` (see "Line length limit"). Blank lines, comments, `event:` lines and `[DONE]` are not reported. An exception thrown by the callback propagates to the caller.
+
+Parsed objects are copied so keys named `__proto__`, `constructor` and `prototype` stay own properties and cannot change `Object.prototype`. A raw NUL, other C0 byte or DEL on a `data:` line is skipped as `"invalid-control"`; an escaped control inside a JSON string (`\u0000`) stays plain data. Public parse and flush functions throw a `TypeError` when `chunk`, `buf`, `line` or `decoder` is the wrong type.
 
 ## Line length limit
 

@@ -8,6 +8,7 @@
   "quality": {
     "cliFiles": [
       "src/checkUpdate.ts",
+      "src/cliDispatch.ts",
       "src/cliStarLinks.ts",
       "src/feedbackBin.ts",
       "src/feedbackCli.ts",

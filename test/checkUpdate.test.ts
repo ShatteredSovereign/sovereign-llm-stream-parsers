@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { execFileSync } from "node:child_process";
+import { buildDist } from "./helpers/build.js";
 import {
   CHECK_UPDATE_FAILED,
   checkForUpdate,
@@ -296,6 +296,14 @@ describe("runCheckUpdate", () => {
     expect(c.err.join("")).toBe("");
   });
 
+  it("rejects extra arguments after --help without contacting the registry", async () => {
+    const { fetcher, calls } = answering(200, manifest("1.2.3"));
+    const c = capture();
+    expect(await runCheckUpdate(["--help", "--json"], pkg, c.io, { fetcher })).toBe(2);
+    expect(c.err.join("")).toContain("does not accept extra arguments");
+    expect(calls).toHaveLength(0);
+  });
+
   it.each([["--help"], ["-h"]])("%s prints help without contacting the registry", async (flag) => {
     const { fetcher, calls } = answering(200, manifest("1.2.3"));
     const c = capture();
@@ -318,7 +326,7 @@ describe("runCheckUpdate", () => {
 describe("no automatic network use", () => {
   beforeAll(() => {
     // The child-process test runs the built CLI, so build it from the current sources first.
-    execFileSync("npm", ["run", "build"], { cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), stdio: "ignore", shell: process.platform === "win32" });
+    buildDist(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."));
   }, 120_000);
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -343,8 +351,11 @@ describe("no automatic network use", () => {
   it("normal CLI commands never call fetch, and check-update calls it once", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "guardrails-fetch-"));
     try {
-      const log = path.join(dir, "calls.txt");
-      const preload = path.join(dir, "record-fetch.mjs");
+      const realDir = realpathSync(dir);
+      const tmpRoot = realpathSync(tmpdir());
+      expect(realDir === tmpRoot || realDir.startsWith(tmpRoot + path.sep)).toBe(true);
+      const log = path.join(realDir, "calls.txt");
+      const preload = path.join(realDir, "record-fetch.mjs");
       // Replaces fetch in the child process before the CLI loads, and records every call.
       writeFileSync(preload, [
         'import { appendFileSync } from "node:fs";',

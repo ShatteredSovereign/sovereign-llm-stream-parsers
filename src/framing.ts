@@ -8,6 +8,7 @@
  * @packageDocumentation
  */
 
+import { assertFlushArgs, assertParseChunkArgs } from "./parseGuard.js";
 import type { ParseOptions, StreamDecoder } from "./types.js";
 
 /** Default for `ParseOptions.maxLineLength`, in characters. */
@@ -114,6 +115,7 @@ export function splitChunk(
   options?: ParseOptions,
 ): Framed {
   // Validate before decoding: decoding consumes the bytes, and a rejected call must leave the decoder untouched.
+  assertParseChunkArgs(chunk, buf, decoder);
   const limit = lineLimit(options);
   return frame(buf, decoder.decode(chunk, { stream: true }), limit, options);
 }
@@ -124,6 +126,7 @@ export function splitChunk(
  * already reported is dropped.
  */
 export function drainTail(buf: string, decoder: StreamDecoder, options?: ParseOptions): string[] {
+  assertFlushArgs(buf, decoder);
   const limit = lineLimit(options);
   const { lines, newBuf } = frame(buf, decoder.decode(), limit, options);
   if (newBuf.length <= limit) lines.push(newBuf);
